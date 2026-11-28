@@ -4,6 +4,7 @@ import 'package:fl_chart/fl_chart.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../users/domain/user_model.dart';
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;
 
@@ -14,7 +15,11 @@ class TelemetryView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tiersAsync = ref.watch(tiersProvider);
     final usersAsync = ref.watch(usersProvider);
+    final consumptionAsync = ref.watch(consumptionProvider);
     final summary = ref.watch(telemetrySummaryProvider);
+
+    final Map<String, dynamic> liveUsers =
+        (consumptionAsync.value?['users'] as Map?)?.cast<String, dynamic>() ?? const {};
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(32),
@@ -28,7 +33,7 @@ class TelemetryView extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Telemetry & Consumption Observability',
+                    'Telemetry & Token Consumption Observability',
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                           color: AppTheme.textPrimary,
@@ -36,22 +41,34 @@ class TelemetryView extends ConsumerWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Real-time token metering, cost attribution, and trace performance aggregated from LiteLLM & Langfuse.',
+                    'Real-time token metering, group & user token quotas, and trace performance aggregated from Langfuse & LiteLLM.',
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                 ],
               ),
-              ElevatedButton.icon(
-                onPressed: () {
-                  html.window.open(ApiConstants.getAuditUrl(), '_blank');
-                },
-                icon: const Icon(Icons.open_in_new, size: 16),
-                label: const Text('Open Langfuse Audit Suite'),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      ref.read(consumptionProvider.notifier).refresh();
+                      ref.read(usersProvider.notifier).refresh();
+                    },
+                    icon: const Icon(Icons.refresh, size: 16),
+                    label: const Text('Sync Langfuse'),
+                  ),
+                  const SizedBox(width: 12),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      html.window.open(ApiConstants.getAuditUrl(), '_blank');
+                    },
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('Open Langfuse Audit Suite'),
+                  ),
+                ],
               ),
             ],
           ),
           const SizedBox(height: 28),
-          // Top KPI Summary Cards
           LayoutBuilder(
             builder: (context, constraints) {
               final isWide = constraints.maxWidth > 900;
@@ -61,23 +78,23 @@ class TelemetryView extends ConsumerWidget {
                 runSpacing: 16,
                 children: [
                   _KpiCard(
-                    title: 'TOTAL MONTHLY SPEND',
-                    value: '${summary.totalSpend.toStringAsFixed(2)} €',
-                    subtitle: 'Cap: ${summary.totalAllocatedBudget.toStringAsFixed(0)} €',
-                    icon: Icons.euro,
+                    title: 'TOTAL TOKENS CONSUMED',
+                    value: UserModel.formatTokens(summary.totalUsedTokens),
+                    subtitle: 'Cap: ${UserModel.formatTokens(summary.totalAllocatedTokens)}',
+                    icon: Icons.token_outlined,
                     color: AppTheme.primary,
                     width: cardWidth,
                   ),
                   _KpiCard(
-                    title: 'QUOTA UTILIZATION',
+                    title: 'TOKEN QUOTA UTILIZATION',
                     value: '${summary.quotaUtilizationPercentage.toStringAsFixed(1)}%',
-                    subtitle: 'Pooled quota capacity',
+                    subtitle: 'Pooled token capacity',
                     icon: Icons.pie_chart_outline,
                     color: summary.quotaUtilizationPercentage > 85 ? AppTheme.error : AppTheme.secondary,
                     width: cardWidth,
                   ),
                   _KpiCard(
-                    title: 'ONBOARDED DEVELOPERS',
+                    title: 'ONBOARDED USERS',
                     value: '${summary.totalUsers}',
                     subtitle: 'Active user accounts',
                     icon: Icons.people_alt_outlined,
@@ -87,7 +104,7 @@ class TelemetryView extends ConsumerWidget {
                   _KpiCard(
                     title: 'VIRTUAL API KEYS',
                     value: '${summary.totalKeys}',
-                    subtitle: 'Bound to subscription tiers',
+                    subtitle: 'Bound to token quotas',
                     icon: Icons.key_outlined,
                     color: AppTheme.warning,
                     width: cardWidth,
@@ -97,7 +114,6 @@ class TelemetryView extends ConsumerWidget {
             },
           ),
           const SizedBox(height: 28),
-          // Middle Row: Chart & Tier Breakdown
           LayoutBuilder(
             builder: (context, constraints) {
               final isWide = constraints.maxWidth > 850;
@@ -105,7 +121,7 @@ class TelemetryView extends ConsumerWidget {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(flex: 3, child: _TierSpendChartCard(tiersAsync: tiersAsync)),
+                    Expanded(flex: 3, child: _TierTokensChartCard(tiersAsync: tiersAsync)),
                     const SizedBox(width: 24),
                     Expanded(flex: 2, child: _HardwareLatencyCard()),
                   ],
@@ -113,7 +129,7 @@ class TelemetryView extends ConsumerWidget {
               }
               return Column(
                 children: [
-                  _TierSpendChartCard(tiersAsync: tiersAsync),
+                  _TierTokensChartCard(tiersAsync: tiersAsync),
                   const SizedBox(height: 24),
                   _HardwareLatencyCard(),
                 ],
@@ -121,7 +137,6 @@ class TelemetryView extends ConsumerWidget {
             },
           ),
           const SizedBox(height: 28),
-          // User Spend Leaderboard
           Card(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -132,11 +147,14 @@ class TelemetryView extends ConsumerWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text(
-                        'Developer Token Consumption Leaderboard',
+                        'Developer Token Consumption Leaderboard (Langfuse)',
                         style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                       ),
                       TextButton.icon(
-                        onPressed: () => ref.read(usersProvider.notifier).refresh(),
+                        onPressed: () {
+                          ref.read(usersProvider.notifier).refresh();
+                          ref.read(consumptionProvider.notifier).refresh();
+                        },
                         icon: const Icon(Icons.refresh, size: 16),
                         label: const Text('Update'),
                       ),
@@ -157,8 +175,10 @@ class TelemetryView extends ConsumerWidget {
                         separatorBuilder: (_, __) => const Divider(color: AppTheme.surfaceBorder, height: 16),
                         itemBuilder: (context, index) {
                           final u = users[index];
-                          final maxB = u.maxBudget ?? 50.0;
-                          final progress = (u.spend / (maxB > 0 ? maxB : 1.0)).clamp(0.0, 1.0);
+                          final lfEntry = liveUsers[u.userId] as Map?;
+                          final usedTok = (lfEntry?['total_tokens'] as num?)?.toInt() ?? u.usedTokens;
+                          final quotaTok = u.tokenQuota;
+                          final progress = (usedTok / (quotaTok > 0 ? quotaTok : 1)).clamp(0.0, 1.0);
                           return Row(
                             children: [
                               CircleAvatar(
@@ -173,7 +193,8 @@ class TelemetryView extends ConsumerWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(u.userAlias ?? u.userId, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                    Text(u.primaryTier, style: const TextStyle(color: AppTheme.textMuted, fontSize: 11)),
+                                    Text('${u.company} · ${u.assignedGroupId ?? u.primaryTier}',
+                                        style: const TextStyle(color: AppTheme.textMuted, fontSize: 11)),
                                   ],
                                 ),
                               ),
@@ -185,8 +206,10 @@ class TelemetryView extends ConsumerWidget {
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Text('${u.spend.toStringAsFixed(2)} €', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                                        Text('${maxB.toStringAsFixed(0)} € Cap', style: const TextStyle(fontSize: 10, color: AppTheme.textMuted)),
+                                        Text(UserModel.formatTokens(usedTok),
+                                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                        Text('Cap: ${UserModel.formatTokens(quotaTok)}',
+                                            style: const TextStyle(fontSize: 10, color: AppTheme.textMuted)),
                                       ],
                                     ),
                                     const SizedBox(height: 4),
@@ -260,7 +283,7 @@ class _KpiCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+              Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
               const SizedBox(height: 4),
               Text(subtitle, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
             ],
@@ -271,13 +294,40 @@ class _KpiCard extends StatelessWidget {
   }
 }
 
-class _TierSpendChartCard extends StatelessWidget {
+class _TierTokensChartCard extends StatelessWidget {
   final AsyncValue<List<dynamic>> tiersAsync;
 
-  const _TierSpendChartCard({required this.tiersAsync});
+  const _TierTokensChartCard({required this.tiersAsync});
 
   @override
   Widget build(BuildContext context) {
+    double basicQuotaM = 1.5;
+    double standardQuotaM = 5.0;
+    double premiumQuotaM = 10.0;
+    double basicUsedM = 0;
+    double standardUsedM = 0;
+    double premiumUsedM = 0;
+
+    tiersAsync.whenData((tiers) {
+      for (final dynamic t in tiers) {
+        final String id = (t.teamId ?? '').toString();
+        final double qM = ((t.tokenQuota as num?)?.toDouble() ?? 0.0) / 1000000.0;
+        final double uM = ((t.usedTokens as num?)?.toDouble() ?? 0.0) / 1000000.0;
+        if (id == 'tier-basic') {
+          if (qM > 0) basicQuotaM = qM;
+          basicUsedM = uM;
+        } else if (id == 'tier-standard') {
+          if (qM > 0) standardQuotaM = qM;
+          standardUsedM = uM;
+        } else if (id == 'tier-premium') {
+          if (qM > 0) premiumQuotaM = qM;
+          premiumUsedM = uM;
+        }
+      }
+    });
+
+    final maxCap = [basicQuotaM, standardQuotaM, premiumQuotaM, 10.0].reduce((a, b) => a > b ? a : b) * 1.2;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -285,11 +335,11 @@ class _TierSpendChartCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Budget Allocation by Subscription Tier',
+              'Token Quota Allocation & Consumption by Tier',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 4),
-            const Text('Relative distribution of monthly token limits across tiers',
+            const Text('Monthly token quota caps vs consumed tokens across tiers (Millions of tokens)',
                 style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
             const SizedBox(height: 24),
             SizedBox(
@@ -297,7 +347,7 @@ class _TierSpendChartCard extends StatelessWidget {
               child: BarChart(
                 BarChartData(
                   alignment: BarChartAlignment.spaceAround,
-                  maxY: 120,
+                  maxY: maxCap,
                   barTouchData: BarTouchData(enabled: true),
                   titlesData: FlTitlesData(
                     show: true,
@@ -307,11 +357,11 @@ class _TierSpendChartCard extends StatelessWidget {
                         getTitlesWidget: (val, meta) {
                           switch (val.toInt()) {
                             case 0:
-                              return const Text('Basic', style: TextStyle(fontSize: 11, color: AppTheme.textSecondary));
+                              return Text('Basic (${basicUsedM.toStringAsFixed(1)}M tok)', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary));
                             case 1:
-                              return const Text('Standard', style: TextStyle(fontSize: 11, color: AppTheme.textSecondary));
+                              return Text('Standard (${standardUsedM.toStringAsFixed(1)}M tok)', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary));
                             case 2:
-                              return const Text('Premium', style: TextStyle(fontSize: 11, color: AppTheme.textSecondary));
+                              return Text('Premium (${premiumUsedM.toStringAsFixed(1)}M tok)', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary));
                             default:
                               return const SizedBox();
                           }
@@ -321,8 +371,8 @@ class _TierSpendChartCard extends StatelessWidget {
                     leftTitles: AxisTitles(
                       sideTitles: SideTitles(
                         showTitles: true,
-                        reservedSize: 32,
-                        getTitlesWidget: (val, _) => Text('${val.toInt()}€', style: const TextStyle(fontSize: 10, color: AppTheme.textMuted)),
+                        reservedSize: 42,
+                        getTitlesWidget: (val, _) => Text('${val.toInt()}M', style: const TextStyle(fontSize: 10, color: AppTheme.textMuted)),
                       ),
                     ),
                     topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
@@ -331,9 +381,18 @@ class _TierSpendChartCard extends StatelessWidget {
                   gridData: const FlGridData(show: false),
                   borderData: FlBorderData(show: false),
                   barGroups: [
-                    BarChartGroupData(x: 0, barRods: [BarChartRodData(toY: 15, color: AppTheme.secondary, width: 28, borderRadius: BorderRadius.circular(4))]),
-                    BarChartGroupData(x: 1, barRods: [BarChartRodData(toY: 50, color: AppTheme.primary, width: 28, borderRadius: BorderRadius.circular(4))]),
-                    BarChartGroupData(x: 2, barRods: [BarChartRodData(toY: 100, color: AppTheme.accent, width: 28, borderRadius: BorderRadius.circular(4))]),
+                    BarChartGroupData(x: 0, barRods: [
+                      BarChartRodData(toY: basicQuotaM, color: AppTheme.secondary, width: 22, borderRadius: BorderRadius.circular(4)),
+                      BarChartRodData(toY: basicUsedM, color: AppTheme.success, width: 10, borderRadius: BorderRadius.circular(4)),
+                    ]),
+                    BarChartGroupData(x: 1, barRods: [
+                      BarChartRodData(toY: standardQuotaM, color: AppTheme.primary, width: 22, borderRadius: BorderRadius.circular(4)),
+                      BarChartRodData(toY: standardUsedM, color: AppTheme.success, width: 10, borderRadius: BorderRadius.circular(4)),
+                    ]),
+                    BarChartGroupData(x: 2, barRods: [
+                      BarChartRodData(toY: premiumQuotaM, color: AppTheme.accent, width: 22, borderRadius: BorderRadius.circular(4)),
+                      BarChartRodData(toY: premiumUsedM, color: AppTheme.success, width: 10, borderRadius: BorderRadius.circular(4)),
+                    ]),
                   ],
                 ),
               ),
@@ -362,13 +421,13 @@ class _HardwareLatencyCard extends StatelessWidget {
             const Text('Average inference performance across nodes',
                 style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
             const SizedBox(height: 20),
-            _MetricRow(label: 'Avg Time-To-First-Token (TTFT)', value: '~180 ms', color: AppTheme.success),
+            const _MetricRow(label: 'Avg Time-To-First-Token (TTFT)', value: '~180 ms', color: AppTheme.success),
             const Divider(color: AppTheme.surfaceBorder, height: 20),
-            _MetricRow(label: 'Autocomplete Completion Latency', value: '~420 ms', color: AppTheme.primary),
+            const _MetricRow(label: 'Autocomplete Completion Latency', value: '~420 ms', color: AppTheme.primary),
             const Divider(color: AppTheme.surfaceBorder, height: 20),
-            _MetricRow(label: 'Routing Policy Latency Overhead', value: '< 10 ms', color: AppTheme.secondary),
+            const _MetricRow(label: 'Routing Policy Latency Overhead', value: '< 10 ms', color: AppTheme.secondary),
             const Divider(color: AppTheme.surfaceBorder, height: 20),
-            _MetricRow(label: 'Least-Busy Queue Balancing', value: 'Active (least-busy)', color: AppTheme.accent),
+            const _MetricRow(label: 'Least-Busy Queue Balancing', value: 'Active (least-busy)', color: AppTheme.accent),
           ],
         ),
       ),

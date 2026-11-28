@@ -69,6 +69,20 @@ if [ -z "$GROUP_NAME" ]; then
   read -r -p "Enter Client Company Name (e.g. Acme Corporation): " GROUP_NAME
 fi
 
+# Validate inputs (they end up in a JSON payload and an API request)
+if [[ ! "$GROUP_ID" =~ ^[A-Za-z0-9_-]+$ ]]; then
+  echo "❌ Invalid group id '${GROUP_ID}': use letters, digits, '-' or '_'"; exit 1
+fi
+if [[ ! "$BUDGET" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+  echo "❌ Invalid budget '${BUDGET}': must be a positive number"; exit 1
+fi
+if [[ ! "$RPM" =~ ^[0-9]+$ ]]; then
+  echo "❌ Invalid RPM '${RPM}': must be a positive integer"; exit 1
+fi
+if [ -z "$GROUP_NAME" ]; then
+  echo "❌ Group name is required"; exit 1
+fi
+
 # Ensure group- prefix
 if [[ ! "$GROUP_ID" =~ ^group- ]]; then
   GROUP_ID="group-${GROUP_ID}"
@@ -77,18 +91,18 @@ fi
 # Set models according to tier
 case "$TIER" in
   tier-premium)
-    MODELS='["premium-coder", "premium-reasoning", "basic-coder"]'
+    MODELS="premium-coder,premium-reasoning,basic-coder"
     TPM="120000"
     [ "$RPM" == "120" ] && RPM="180"
     ;;
   tier-basic)
-    MODELS='["basic-coder"]'
+    MODELS="basic-coder"
     TPM="30000"
     [ "$RPM" == "120" ] && RPM="60"
     ;;
   *)
     TIER="tier-standard"
-    MODELS='["basic-coder", "premium-coder"]'
+    MODELS="basic-coder,premium-coder"
     TPM="60000"
     ;;
 esac
@@ -106,24 +120,26 @@ echo " Contact Email:  ${CONTACT_EMAIL:-N/A}"
 echo " Endpoint:       ${LITELLM_URL}"
 echo "=========================================================="
 
-PAYLOAD=$(cat <<EOF
-{
-  "team_id": "${GROUP_ID}",
-  "team_alias": "${GROUP_NAME}",
-  "models": ${MODELS},
-  "max_budget": ${BUDGET},
-  "budget_duration": "30d",
-  "rpm_limit": ${RPM},
-  "tpm_limit": ${TPM},
-  "metadata": {
-    "account_type": "group",
-    "tier": "${TIER}",
-    "client_name": "${GROUP_NAME}",
-    "contact_email": "${CONTACT_EMAIL}"
-  }
-}
-EOF
-)
+# Build the JSON with Python so names with quotes/special chars can't break or inject fields
+PAYLOAD=$(GROUP_ID="$GROUP_ID" GROUP_NAME="$GROUP_NAME" MODELS="$MODELS" BUDGET="$BUDGET" \
+  RPM="$RPM" TPM="$TPM" TIER="$TIER" CONTACT_EMAIL="$CONTACT_EMAIL" python3 -c '
+import json, os
+e = os.environ
+print(json.dumps({
+    "team_id": e["GROUP_ID"],
+    "team_alias": e["GROUP_NAME"],
+    "models": e["MODELS"].split(","),
+    "max_budget": float(e["BUDGET"]),
+    "budget_duration": "30d",
+    "rpm_limit": int(e["RPM"]),
+    "tpm_limit": int(e["TPM"]),
+    "metadata": {
+        "account_type": "group",
+        "tier": e["TIER"],
+        "client_name": e["GROUP_NAME"],
+        "contact_email": e["CONTACT_EMAIL"],
+    },
+}))')
 
 RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "${LITELLM_URL}/team/new" \
   -H "Authorization: Bearer ${MASTER_KEY}" \

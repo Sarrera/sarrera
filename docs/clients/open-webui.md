@@ -4,12 +4,15 @@ Sarrera includes **Open WebUI** as the primary interactive chat interface for br
 
 ---
 
-## 1. Accessing Open WebUI
+## 1. Accessing Open WebUI with Single Sign-On & RBAC (`v1.6.0+`)
 
-- **Via Caddy Proxy (HTTPS)**: [https://localhost/](https://localhost/)
-- **Direct HTTP**: [http://localhost:8080](http://localhost:8080)
+> [!NOTE]
+> **Updated in v1.6.0:** Access to Open WebUI (`chat.<domain>` and `/chat*`) requires a valid Sarrera session and the `chat` portal permission enabled in the user's or group's `allowed_portals` RBAC profile.
 
-On initial launch, the first user to register becomes the **Platform Administrator**. Subsequent users can register according to the administrative sign-up policies configured in the Admin Panel.
+- **Via Sarrera SSO Launcher**: Click **Open WebUI Chat** in the Sarrera Portal or Developer Workspace (`/auth/sso?portal=chat`).
+- **Via Subdomain (HTTPS)**: `https://chat.localhost/` (or `https://chat.<domain>/`)
+
+When a user with the `chat` RBAC permission opens Open WebUI, Caddy's `forward_auth` (`auth:8002/auth/verify?portal=chat&redirect=1`) validates their signed `sarrera_session` cookie and injects verified identity headers (`X-User-Email`, `X-User-Name`, `X-User-Role`, `X-User-Groups`), signing the user into Open WebUI automatically without a second login prompt.
 
 ---
 

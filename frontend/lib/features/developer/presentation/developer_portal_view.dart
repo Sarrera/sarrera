@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../auth/presentation/account_security_dialog.dart';
+import '../../users/domain/user_model.dart';
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;
 
@@ -27,29 +29,30 @@ class DeveloperPortalView extends ConsumerWidget {
     final userAlias = auth.userAlias ?? userId;
     final teamId = auth.teamId ?? 'tier-standard';
     final apiKey = auth.token ?? 'sk-sample-key';
-    final spend = auth.spend;
-    final maxBudget = auth.maxBudget ?? 50.0;
     final progress = auth.budgetProgressPercentage / 100.0;
     final allowedModels = auth.allowedModels;
 
-    final continueJson = '''{
-  "models": [
-    {
-      "title": "Sarrera ($teamId)",
-      "provider": "openai",
-      "model": "${allowedModels.isNotEmpty ? allowedModels.last : 'basic-coder'}",
-      "apiKey": "$apiKey",
-      "apiBase": "https://localhost/v1"
-    }
-  ],
-  "tabAutocompleteModel": {
-    "title": "Sarrera Autocomplete",
-    "provider": "openai",
-    "model": "basic-coder",
-    "apiKey": "$apiKey",
-    "apiBase": "https://localhost/v1"
-  }
-}''';
+    final origin = html.window.location.origin;
+    final continueYaml = '''name: Sarrera ($teamId)
+version: 1.0.0
+schema: v1
+models:
+  - name: Sarrera (${allowedModels.isNotEmpty ? allowedModels.last : 'basic-coder'})
+    provider: openai
+    model: ${allowedModels.isNotEmpty ? allowedModels.last : 'basic-coder'}
+    apiBase: $origin/v1
+    apiKey: $apiKey
+    roles:
+      - chat
+      - edit
+      - apply
+  - name: Sarrera Autocomplete
+    provider: openai
+    model: basic-coder
+    apiBase: $origin/v1
+    apiKey: $apiKey
+    roles:
+      - autocomplete''';
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -73,7 +76,7 @@ class DeveloperPortalView extends ConsumerWidget {
             Row(
               children: [
                 const Text(
-                  'Personal Quotas & Virtual Key Hub',
+                  'Personal Token Quotas & Virtual Key Hub',
                   style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
                 ),
                 const SizedBox(width: 8),
@@ -97,6 +100,19 @@ class DeveloperPortalView extends ConsumerWidget {
           ],
         ),
         actions: [
+          OutlinedButton.icon(
+            onPressed: () => AccountSecurityDialog.show(context),
+            icon: Icon(
+              auth.mfaEnabled ? Icons.verified_user : Icons.shield_outlined,
+              size: 16,
+              color: auth.mfaEnabled ? AppTheme.success : AppTheme.secondary,
+            ),
+            label: Text(
+              auth.mfaEnabled ? 'MFA Activo' : 'Activar MFA (2FA)',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+          const SizedBox(width: 8),
           TextButton.icon(
             onPressed: () => html.window.open(ApiConstants.docsUrl, '_blank'),
             icon: const Icon(Icons.menu_book_outlined, size: 16),
@@ -199,8 +215,8 @@ class DeveloperPortalView extends ConsumerWidget {
                               const SizedBox(height: 4),
                               Text(
                                 auth.isGroupMember
-                                    ? 'Account: B2B Group Member (${auth.groupAlias ?? teamId}) · Quota cycle: 30 days rolling'
-                                    : 'Account: B2C Solo Developer · Quota cycle: 30 days rolling',
+                                    ? 'Empresa: ${auth.company ?? "General"} · Grupo: ${auth.groupAlias ?? teamId} · Ciclo: 30 días'
+                                    : 'Empresa: ${auth.company ?? "General"} · Usuario Individual · Ciclo: 30 días',
                                 style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
                               ),
                             ],
@@ -229,15 +245,15 @@ class DeveloperPortalView extends ConsumerWidget {
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
                                       Text(
-                                        auth.isGroupMember ? 'INDIVIDUAL TOKEN SPEND' : 'MONTHLY TOKEN SPEND',
+                                        auth.isGroupMember ? 'CONSUMO INDIVIDUAL DE TOKENS' : 'CONSUMO MENSUAL DE TOKENS',
                                         style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted),
                                       ),
-                                      const Icon(Icons.euro, size: 18, color: AppTheme.primary),
+                                      const Icon(Icons.token_outlined, size: 18, color: AppTheme.primary),
                                     ],
                                   ),
                                   const SizedBox(height: 12),
                                   Text(
-                                    '${spend.toStringAsFixed(2)} € / ${maxBudget.toStringAsFixed(2)} €',
+                                    '${UserModel.formatTokens(auth.usedTokens, includeSuffix: false)} / ${UserModel.formatTokens(auth.tokenQuota)}',
                                     style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                                   ),
                                   const SizedBox(height: 8),
@@ -252,7 +268,7 @@ class DeveloperPortalView extends ConsumerWidget {
                                   ),
                                   const SizedBox(height: 8),
                                   Text(
-                                    '${((1 - progress) * 100).toStringAsFixed(0)}% remaining of personal quota',
+                                    '${((1 - progress) * 100).toStringAsFixed(0)}% disponible de tu cuota de tokens',
                                     style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
                                   ),
                                 ],
@@ -260,7 +276,7 @@ class DeveloperPortalView extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        if (isWide && auth.isGroupMember && auth.groupMaxBudget != null) ...[
+                        if (isWide && auth.isGroupMember && auth.groupTokenQuota != null) ...[
                           const SizedBox(width: 16),
                           Expanded(
                             child: Card(
@@ -271,15 +287,15 @@ class DeveloperPortalView extends ConsumerWidget {
                                   children: [
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        const Text('GROUP POOLED BUDGET',
+                                      children: const [
+                                        Text('POOL DE TOKENS DEL GRUPO',
                                             style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted)),
-                                        const Icon(Icons.corporate_fare, size: 18, color: AppTheme.secondary),
+                                        Icon(Icons.corporate_fare, size: 18, color: AppTheme.secondary),
                                       ],
                                     ),
                                     const SizedBox(height: 12),
                                     Text(
-                                      '${(auth.groupSpend ?? 0.0).toStringAsFixed(2)} € / ${(auth.groupMaxBudget ?? 0.0).toStringAsFixed(2)} €',
+                                      '${UserModel.formatTokens(auth.groupUsedTokens ?? 0, includeSuffix: false)} / ${UserModel.formatTokens(auth.groupTokenQuota ?? 0)}',
                                       style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                                     ),
                                     const SizedBox(height: 8),
@@ -294,7 +310,7 @@ class DeveloperPortalView extends ConsumerWidget {
                                     ),
                                     const SizedBox(height: 8),
                                     Text(
-                                      '${((1 - (auth.groupBudgetProgressPercentage / 100.0)) * 100).toStringAsFixed(0)}% remaining in corporate pool',
+                                      '${((1 - (auth.groupBudgetProgressPercentage / 100.0)) * 100).toStringAsFixed(0)}% disponible en el pool del grupo',
                                       style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
                                     ),
                                   ],
@@ -410,6 +426,47 @@ class DeveloperPortalView extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 24),
+                // Allowed Portals RBAC & Single Sign-On Launcher
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: const [
+                            Text(
+                              'Portales Autorizados (RBAC + Single Sign-On)',
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                            ),
+                            Icon(Icons.verified_user_outlined, size: 18, color: AppTheme.accent),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Todos los portales de Sarrera requieren sesión autenticada y verifican tus permisos RBAC por usuario/grupo con inicio de sesión único (SSO):',
+                          style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                        ),
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: [
+                            for (final p in ApiConstants.portalCatalog.entries)
+                              _PortalSsoCard(
+                                portalId: p.key,
+                                label: p.value,
+                                desc: ApiConstants.portalDescriptions[p.key] ?? '',
+                                isAllowed: auth.allowedPortals.contains(p.key),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
                 // Allowed Models Whitelist
                 Card(
                   child: Padding(
@@ -447,7 +504,7 @@ class DeveloperPortalView extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 24),
-                // Personalized VS Code Continue Config
+                // Personalized VS Code Continue Config (YAML)
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(20),
@@ -460,18 +517,20 @@ class DeveloperPortalView extends ConsumerWidget {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: const [
-                                Text('Personalized VS Code Continue Config', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                                Text('Personalized VS Code Continue Config (YAML)',
+                                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                                 SizedBox(height: 2),
-                                Text('Ready to paste into ~/.continue/config.json with your key prefilled', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                                Text('Ready to paste into ~/.continue/config.yaml with your key prefilled',
+                                    style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
                               ],
                             ),
                             OutlinedButton.icon(
                               icon: const Icon(Icons.copy, size: 16),
-                              label: const Text('Copy Config'),
+                              label: const Text('Copy YAML Config'),
                               onPressed: () {
-                                Clipboard.setData(ClipboardData(text: continueJson));
+                                Clipboard.setData(ClipboardData(text: continueYaml));
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Continue config copied to clipboard!')),
+                                  const SnackBar(content: Text('Continue YAML config copied to clipboard!')),
                                 );
                               },
                             ),
@@ -486,8 +545,8 @@ class DeveloperPortalView extends ConsumerWidget {
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: AppTheme.surfaceBorder),
                           ),
-                          child: Text(
-                            continueJson,
+                          child: SelectableText(
+                            continueYaml,
                             style: const TextStyle(
                               fontFamily: 'monospace',
                               fontSize: 12,
@@ -561,3 +620,82 @@ class _ModelBadge extends StatelessWidget {
     );
   }
 }
+
+class _PortalSsoCard extends StatelessWidget {
+  final String portalId;
+  final String label;
+  final String desc;
+  final bool isAllowed;
+
+  const _PortalSsoCard({
+    required this.portalId,
+    required this.label,
+    required this.desc,
+    required this.isAllowed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 295,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isAllowed ? AppTheme.surfaceElevated : AppTheme.surface.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isAllowed ? AppTheme.accent.withValues(alpha: 0.45) : AppTheme.surfaceBorder,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isAllowed ? Icons.verified_user_rounded : Icons.lock_outline,
+                size: 16,
+                color: isAllowed ? AppTheme.success : AppTheme.textMuted,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: isAllowed ? AppTheme.textPrimary : AppTheme.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(desc, style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: isAllowed
+                ? OutlinedButton.icon(
+                    onPressed: () => html.window.open(ApiConstants.getPortalSsoUrl(portalId), '_blank'),
+                    icon: const Icon(Icons.open_in_new, size: 14),
+                    label: const Text('Abrir con SSO', style: TextStyle(fontSize: 11)),
+                  )
+                : Container(
+                    padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Text(
+                      'No autorizado en tu perfil RBAC',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 10, color: AppTheme.textMuted),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+

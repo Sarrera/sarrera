@@ -25,23 +25,24 @@ In Sarrera, Langfuse v2 is **fully automated and pre-seeded out-of-the-box**:
 
 ---
 
-## 🔑 Single Sign-On (SSO) Bridge
+## 🔑 Single Sign-On (SSO) Bridge & Per-Portal RBAC (`v1.6.0+`)
 
-Administrators can access the Langfuse Audit Suite without manually typing credentials via the Sarrera SSO Bridge:
+> [!NOTE]
+> **Updated in v1.6.0:** Access to Langfuse (`audit.<domain>` and `/admin/audit*`) is protected at the Caddy reverse proxy edge via `forward_auth auth:8002/auth/verify?portal=langfuse&redirect=1` and requires the `langfuse` permission in the user's or group's `allowed_portals` RBAC profile.
 
 ### Access Methods
-1. **From Sarrera Admin Portal**:
-   - Navigate to **Platform Services** -> Click **Langfuse Audit Suite** or **Single Sign-On (SSO)**.
+1. **From Sarrera Admin Portal or Developer Workspace**:
+   - Click **Langfuse Audit Suite** in the sidebar, dashboard, or Developer Workspace SSO Portal Launcher (`/auth/sso?portal=langfuse`).
 2. **Direct Browser URL**:
-   - 👉 **`https://audit.localhost/sso`** (or `https://audit.{$DOMAIN}/sso`)
+   - 👉 **`https://audit.localhost/`** (or `https://localhost/admin/audit`)
 
 ### How the SSO Bridge Works
-Langfuse uses NextAuth.js for session management, requiring anti-CSRF token verification and secure cookies (`__Secure-next-auth.session-token`). Sarrera's dedicated SSO bridge page (`assets/sso-langfuse.html`) automates this interaction:
+Langfuse uses NextAuth.js for session management, requiring anti-CSRF token verification and cookies (`next-auth.session-token` / `__Secure-next-auth.session-token`). Sarrera's `ai-auth` service (`/auth/sso?portal=langfuse` -> `/__sarrera_sso`) automates this interaction:
 
-1. **Active Session Detection**: Verifies if the browser already holds a valid NextAuth session by querying `/api/auth/session`. If active, it redirects immediately to the project dashboard.
-2. **CSRF Negotiation**: Obtains an authentic CSRF token from `/api/auth/csrf`.
-3. **Automated Credential Handshake**: Asynchronously issues a `POST` request to `/api/auth/callback/credentials` carrying the bootstrapped admin credentials and CSRF token.
-4. **Session Cookie Injection & Project Landing**: NextAuth validates the request against PostgreSQL (`ai-postgres`), sets the secure session cookie, and the bridge redirects the browser directly to the production traces screen:
+1. **Perimeter RBAC Verification**: `ai-auth` validates the signed `sarrera_session` cookie and confirms that `langfuse` is enabled in the user's or group's `allowed_portals` list.
+2. **Cross-Subdomain Session Transfer**: Redirects to `https://audit.<domain>/__sarrera_sso?portal=langfuse&sarrera_sso=<signed_ticket>` and sets the `sarrera_session` cookie on the `audit.` subdomain.
+3. **Automated NextAuth Handshake**: Fetches `/api/auth/csrf` and posts the headless-initialized Langfuse credentials (`LANGFUSE_INIT_USER_EMAIL` / `LANGFUSE_INIT_USER_PASSWORD`) to `/api/auth/callback/credentials`.
+4. **Session Cookie Injection & Project Landing**: NextAuth sets the session cookie and redirects directly to the production traces dashboard:
    ```text
    https://audit.localhost/project/proj_sarrera_default
    ```

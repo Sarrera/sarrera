@@ -190,17 +190,17 @@
     <div class="api-card">
       <div class="api-endpoint">
         <span class="method get">GET</span>
-        <span>https://ollama.localhost/api/tags</span>
+        <span class="api-url" data-path="/api/tags"></span>
         <span style="color: #64748b; font-size: 12px;">— Lists all available local model weights</span>
       </div>
       <div class="api-endpoint">
         <span class="method post">POST</span>
-        <span>https://ollama.localhost/api/generate</span>
+        <span class="api-url" data-path="/api/generate"></span>
         <span style="color: #64748b; font-size: 12px;">— Raw model completion endpoint</span>
       </div>
       <div class="api-endpoint">
         <span class="method post">POST</span>
-        <span>https://ollama.localhost/api/chat</span>
+        <span class="api-url" data-path="/api/chat"></span>
         <span style="color: #64748b; font-size: 12px;">— Native chat completion protocol</span>
       </div>
     </div>
@@ -225,41 +225,55 @@
         const grid = document.getElementById('models-grid');
         grid.innerHTML = '';
 
+        // Build the DOM with textContent: model names come from the Ollama API and
+        // must never be interpreted as HTML (stored XSS).
+        const el = (tag, className, text) => {
+          const node = document.createElement(tag);
+          if (className) node.className = className;
+          if (text !== undefined) node.textContent = String(text);
+          return node;
+        };
+        const metaRow = (label, value) => {
+          const row = el('div', 'meta-row');
+          row.append(el('span', null, label), el('span', 'meta-val', value));
+          return row;
+        };
+
         models.forEach(m => {
-          const card = document.createElement('div');
-          card.className = 'card';
-          card.innerHTML = `
-            <div class="card-header">
-              <span class="model-name">${m.name}</span>
-              <span class="tag">${m.details.format || 'GGUF'}</span>
-            </div>
-            <div class="meta-row">
-              <span>Parameters</span>
-              <span class="meta-val">${m.details.parameter_size || 'N/A'}</span>
-            </div>
-            <div class="meta-row">
-              <span>Quantization</span>
-              <span class="meta-val">${m.details.quantization_level || 'N/A'}</span>
-            </div>
-            <div class="meta-row">
-              <span>Family</span>
-              <span class="meta-val">${m.details.family || 'N/A'}</span>
-            </div>
-            <div class="meta-row">
-              <span>Size on Disk</span>
-              <span class="meta-val">${formatBytes(m.size)}</span>
-            </div>
-            <div class="code-box">
-              <code>ollama run ${m.name}</code>
-              <button class="copy-btn" onclick="navigator.clipboard.writeText('ollama run ${m.name}')">Copy</button>
-            </div>
-          `;
+          const details = m.details || {};
+          const runCmd = 'ollama run ' + m.name;
+          const card = el('div', 'card');
+
+          const header = el('div', 'card-header');
+          header.append(el('span', 'model-name', m.name), el('span', 'tag', details.format || 'GGUF'));
+
+          const codeBox = el('div', 'code-box');
+          const copyBtn = el('button', 'copy-btn', 'Copy');
+          copyBtn.addEventListener('click', () => navigator.clipboard.writeText(runCmd));
+          codeBox.append(el('code', null, runCmd), copyBtn);
+
+          card.append(
+            header,
+            metaRow('Parameters', details.parameter_size || 'N/A'),
+            metaRow('Quantization', details.quantization_level || 'N/A'),
+            metaRow('Family', details.family || 'N/A'),
+            metaRow('Size on Disk', formatBytes(m.size)),
+            codeBox,
+          );
           grid.appendChild(card);
         });
       } catch (err) {
-        document.getElementById('models-grid').innerHTML = '<div style="color: #ef4444;">Failed to query Ollama node: ' + err.message + '</div>';
+        const grid = document.getElementById('models-grid');
+        grid.replaceChildren();
+        const msg = document.createElement('div');
+        msg.style.color = '#ef4444';
+        msg.textContent = 'Failed to query Ollama node: ' + err.message;
+        grid.appendChild(msg);
       }
     }
+    document.querySelectorAll('.api-url').forEach(n => {
+      n.textContent = window.location.origin + n.dataset.path;
+    });
     loadModels();
   </script>
 </body>

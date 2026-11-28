@@ -57,7 +57,7 @@ Internal aliases (`gpu-premium-node`, `gpu-entry-node`, `cpu-cluster-node`, `ai-
 | `cadvisor` | HTTP SD | `role=container-telemetry` |
 | `dcgm-exporter` | HTTP SD | `role=gpu-telemetry` |
 
-Retention: **15 days** (`prometheus_data` volume). Lifecycle API enabled (`--web.enable-lifecycle`).
+Retention: **15 days** (`prometheus_data` volume). Lifecycle API enabled (`--web.enable-lifecycle`) **only on the loopback port** `127.0.0.1:9090`; Caddy blocks `/-/*` on the public routes and the Prometheus UI/API require an admin session.
 
 ---
 

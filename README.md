@@ -37,7 +37,12 @@ It centralizes access to Large Language Models (hosted locally on Ollama, vLLM, 
 5. **Collaborative Web Portal**: **Open WebUI** providing chat, agent management, local authentication, and optional integration with **Active Directory / LDAP**.
 6. **Perimeter Security & Networking**: Hardened reverse proxy via **Caddy** with automated TLS/mTLS, hiding internal container networks and unifying routing endpoints.
 7. **Hardware Telemetry & Node Operations** *(v1.3.0+)*: **Prometheus** with dynamic service discovery shows live CPU, RAM, disk and GPU usage per compute node, plus drain/reboot/terminal runbooks.
-8. **Identity Hardening** *(v1.3.0+)*: TOTP **MFA** with QR enrolment and per-user choice between individual quota and group budget pool.
+8. **Identity Hardening, Multi-AD/LDAP & 100% Token Governance** *(v1.4.0+)*: Unified `ai-auth` perimeter microservice supporting multiple **Active Directory / OpenLDAP** directories, Username/Password + Google Authenticator **TOTP MFA**, simultaneous Virtual API Key login, and 100% token-based quotas (zero currency) with **Langfuse** token consumption leaderboards per company, group, and user.
+9. **Host & Ollama Model Inventory Manager & Access Matrix** *(v1.5.0+)*: Full per-host model inspection (`/api/tags`, `/api/ps`, `/api/version`), remote model pull/delete per physical machine, 1-click route publishing to LiteLLM, and granular `allowed_models` / `allowed_nodes` permissions per Client Group and per User.
+10. **Universal Perimeter Auth, Single Sign-On (SSO) & Per-Portal RBAC** *(v1.6.0+)*: Mandatory `forward_auth` across all 7 platform portals (`chat`, `langfuse`, `litellm`, `ollama`, `minio`, `prometheus`, `discovery`), cross-subdomain Single Sign-On (`/auth/sso?portal=<id>` -> `/__sarrera_sso`) with automatic session handshakes for Open WebUI, Langfuse v2, MinIO Console, and LiteLLM UI, and one-by-one `allowed_portals` RBAC checkboxes per Group and per User.
+11. **Real-Time Capacity, Priority Queue & QoS Saturation Engine** *(v1.7.0+)*: Multi-threaded inference slot gatekeeper per compute node and subscription tier (`Premium > Standard > Basic`) with 4 selectable saturation policies (`queue_notify` SSE live queue updates, `overflow_fallback`, `queue_silent`, `fast_reject_429`) and a live burst simulator.
+12. **EU Regulatory Compliance & SHA-256 SIEM Governance** *(v1.8.0+)*: Technical enforcement and live auditing for **NIS2**, **DORA**, **CRA** (CycloneDX 1.5 SBOM), **RGPD Art. 32 & 33**, **EUCS**, **ISO 27001**, and **ENS ALTA**, with tamper-evident SHA-256 hash-chained **SIEM `CEF:0`** logging, 24h/72h NIS2 incident workflows, and encrypted 3-2-1 backups (`scripts/backup-drp.sh`).
+13. **Pre-Inference Guardrails & Prompt DLP Engine** *(v1.9.0+)*: Zero-bypass pre-inference DLP & LLM security gatekeeper covering IDEs and Open WebUI with **23 built-in detectors** (Spanish DNI/NIE/CIF/NSS, IBAN MOD-97, Luhn cards, cloud/code secrets, **Cloudflare Zero Trust DLP Predefined Profiles**, and **Cloudflare AI Gateway Guardrails `P1` + `S1–S14`**), strict **Global Override > User > Group** policy precedence, `block` / `redact` / `audit` enforcement, an interactive **Rule Editor** with 1-click Cloudflare presets, JSON Import/Export, Live DLP Playground, and automatic SIEM SHA-256 reporting.
 
 ---
 
@@ -50,14 +55,15 @@ It centralizes access to Large Language Models (hosted locally on Ollama, vLLM, 
                                                 ▼
                                     ┌───────────────────────┐
                                     │ Reverse Proxy (Caddy) │ :80 / :443 (TLS/mTLS)
+                                    │ + ai-auth SSO & RBAC  │ :8002 (forward_auth)
                                     └───────────┬───────────┘
                                                 │
                  ┌──────────────────────────────┴──────────────────────────────┐
-                 │ Internal Dispatch                                           │
+                 │ Internal Dispatch (RBAC Verified + SSO Headers/Cookies)     │
                  ▼                                                             ▼
      ┌───────────────────────┐                                     ┌───────────────────────┐
      │      open-webui       │ :8080                               │     litellm-proxy     │ :4000
-     │  (Chat / AD Auth)     │                                     │ (OpenAI API / RBAC)   │
+     │  (Chat / SSO Headers) │                                     │ (OpenAI API / RBAC)   │
      └───────────┬───────────┘                                     └───────────┬───────────┘
                  │                                                             │
                  │                                       ┌─────────────────────┼─────────────────────┐
@@ -90,18 +96,24 @@ sarrera/
 │   ├── sarrera-icon.svg                  # Official Sarrera vector logo
 │   └── sarrera-icon.png                  # Rendered PNG icon with transparency
 ├── config/
-│   ├── Caddyfile                         # Reverse proxy routing, security headers & TLS
+│   ├── Caddyfile                         # Reverse proxy routing, forward_auth, SSO & TLS
 │   ├── litellm-config.yaml               # Upstream models, weighted routing & Langfuse callbacks
 │   ├── prometheus.yml                    # Prometheus config with dynamic HTTP service discovery
 │   ├── init-dbs.sql                      # Multi-database PostgreSQL bootstrap script
 │   └── vscode-continue-config.sample.json# Sample configuration for VS Code Continue
 ├── services/
+│   ├── auth/
+│   │   └── app.py                        # Perimeter Auth, TOTP MFA, Multi-LDAP, RBAC & SSO Bridge
 │   └── discovery/
-│       └── app.py                        # Dynamic Prometheus HTTP Target Discovery daemon
+│       ├── app.py                        # Dynamic Prometheus HTTP SD, QoS Gatekeeper & Host/Model Inventory
+│       ├── guardrails_engine.py          # Pre-Inference Guardrails & Prompt DLP Engine (Cloudflare + Spain/EU)
+│       └── test_guardrails.py            # Unit tests for checksums, precedence & Cloudflare DLP rules
 ├── frontend/                             # Flutter Web Governance & Telemetry Portal
 ├── scripts/
 │   ├── bootstrap-tiers.sh                # CLI script to initialize tiers in LiteLLM
 │   ├── build-portal.sh                   # Compiles and deploys Flutter Web portal
+│   ├── bump-version.sh                   # Synchronizes SemVer across all manifests & docs snapshots
+│   ├── deploy-multipass.sh               # Multi-node Multipass cluster orchestrator
 │   ├── issue-key.sh                      # CLI script to issue user virtual API keys by tier
 │   └── smoke-test.sh                     # E2E health check and RBAC isolation tests
 ├── spec/
@@ -109,6 +121,7 @@ sarrera/
 │   ├── SPEC-infra.md                     # SPEC-002: Compute nodes & balancing policies
 │   ├── SPEC-governance-rbac.md           # SPEC-003: Governance, tiers & audit pipeline
 │   └── tasks.md                          # Antigravity task execution plan
+├── CHANGELOG.md                          # Official SemVer release history
 ├── docker-compose.yml                    # Multi-container orchestration stack
 ├── .env.example                          # Environment variables and secrets template
 ├── .gitignore                            # Git exclusion rules

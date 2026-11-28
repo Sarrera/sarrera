@@ -7,6 +7,10 @@ import '../domain/node_model.dart';
 
 class NodeRepository {
   final ApiClient _client = ApiClient();
+  final Dio _pingDio = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 4),
+    receiveTimeout: const Duration(seconds: 4),
+  ));
 
   Map<String, double> _parsePrometheusVector(dynamic rawData) {
     final Map<String, double> results = {};
@@ -113,44 +117,50 @@ class NodeRepository {
   NodeHardwareMetrics? _findMetricsForNode(NodeModel model, Map<String, NodeHardwareMetrics> metricsMap) {
     if (metricsMap.isEmpty) return null;
 
+    // The discovery service labels every target with instance=<host> (and the
+    // parser also indexes host:port), so exact matches are sufficient. Fuzzy
+    // substring matching caused false positives (e.g. 10.0.0.1 vs 10.0.0.10).
     final host = _extractHost(model.apiBase);
-    if (metricsMap.containsKey(host)) return metricsMap[host];
-    if (metricsMap.containsKey('$host:9100')) return metricsMap['$host:9100'];
-    if (metricsMap.containsKey(model.modelName)) return metricsMap[model.modelName];
+    if (host.isNotEmpty) {
+      return metricsMap[host] ?? metricsMap['$host:9100'] ?? metricsMap[model.modelName];
+    }
+    return metricsMap[model.modelName];
+  }
 
-    // Substring match on IP in apiBase (e.g. 192.168.252.46)
-    for (final entry in metricsMap.entries) {
-      if (entry.key.isNotEmpty && (model.apiBase.contains(entry.key) || entry.key.contains(host))) {
-        return entry.value;
+  Future<Map<String, String>> _fetchDiscoveryEnvMap() async {
+    try {
+      final res = await _client.dio.get(ApiConstants.getDiscoveryUrl());
+      if (res.statusCode == 200 && res.data is Map) {
+        final rawMap = res.data['env_map'];
+        if (rawMap is Map) {
+          return rawMap.map((k, v) => MapEntry(k.toString(), v.toString()));
+        }
       }
+    } catch (e) {
+      debugPrint('Discovery env_map fetch warning: $e');
     }
-
-    // Match by node suffix (e.g. node-1 / node-2)
-    final lowerModel = model.modelName.toLowerCase();
-    for (final entry in metricsMap.entries) {
-      final lowerKey = entry.key.toLowerCase();
-      if (lowerModel.contains('node-1') && lowerKey.contains('node-1')) return entry.value;
-      if (lowerModel.contains('node-2') && lowerKey.contains('node-2')) return entry.value;
-      if (lowerModel.contains('node-1') && lowerKey.contains('.46')) return entry.value;
-      if (lowerModel.contains('node-2') && lowerKey.contains('.47')) return entry.value;
-    }
-
-    return null;
+    return {};
   }
 
   Future<List<NodeModel>> getNodes() async {
     try {
       final responseFuture = _client.dio.get(ApiConstants.modelInfo);
       final metricsFuture = fetchPrometheusMetrics();
+      final envMapFuture = _fetchDiscoveryEnvMap();
 
-      final results = await Future.wait([responseFuture, metricsFuture]);
+      final results = await Future.wait([responseFuture, metricsFuture, envMapFuture]);
       final response = results[0] as Response;
       final metricsMap = results[1] as Map<String, NodeHardwareMetrics>;
+      final envMap = results[2] as Map<String, String>;
 
       if (response.statusCode == 200 && response.data != null) {
         final List<dynamic> data = response.data['data'] as List<dynamic>? ?? [];
         return data.map((item) {
-          final model = NodeModel.fromJson(item as Map<String, dynamic>);
+          var model = NodeModel.fromJson(item as Map<String, dynamic>);
+          final resolvedBase = envMap[model.apiBase];
+          if (resolvedBase != null && resolvedBase.isNotEmpty) {
+            model = model.copyWith(apiBase: resolvedBase);
+          }
           final metrics = _findMetricsForNode(model, metricsMap);
           return model.copyWith(metrics: metrics);
         }).toList();
@@ -215,19 +225,194 @@ class NodeRepository {
   }
 
   Future<int?> pingNode(String apiBase) async {
+    // 1. Prefer server-side discovery probe so HTTPS browsers aren't blocked by Mixed Content
+    try {
+      final res = await _client.dio.get(
+        '/admin/discovery/ping',
+        queryParameters: {'url': apiBase},
+      );
+      if (res.statusCode == 200 && res.data is Map && res.data['reachable'] == true) {
+        final ms = res.data['latency_ms'];
+        if (ms is num) return ms.toInt();
+      }
+    } catch (_) {}
+
+    // 2. Fallback to direct browser ping
     try {
       final stopwatch = Stopwatch()..start();
-      await _client.dio.get(
-        '$apiBase/api/version',
-        options: Options(
-          sendTimeout: const Duration(seconds: 4),
-          receiveTimeout: const Duration(seconds: 4),
-        ),
-      );
+      await _pingDio.get('$apiBase/api/version');
       stopwatch.stop();
       return stopwatch.elapsedMilliseconds;
     } catch (_) {
       return null;
     }
   }
+
+  Future<List<HostModel>> getHostsInventory() async {
+    try {
+      final results = await Future.wait([
+        _client.dio.get('/admin/discovery/hosts'),
+        fetchPrometheusMetrics(),
+      ]);
+      final res = results[0] as Response;
+      final metricsMap = results[1] as Map<String, NodeHardwareMetrics>;
+
+      if (res.statusCode == 200 && res.data is Map) {
+        final List<dynamic> rawHosts = res.data['hosts'] as List<dynamic>? ?? [];
+        return rawHosts.whereType<Map>().map((item) {
+          final map = item.cast<String, dynamic>();
+          final host = map['host']?.toString() ?? '';
+          final nodeName = map['node_name']?.toString() ?? '';
+          final metrics = metricsMap[host] ??
+              metricsMap['$host:9100'] ??
+              (nodeName.isNotEmpty ? metricsMap[nodeName] : null);
+          return HostModel.fromJson(map, metrics);
+        }).toList();
+      }
+      return [];
+    } catch (e) {
+      debugPrint('Error fetching hosts inventory: $e');
+      return [];
+    }
+  }
+
+  Future<Map<String, dynamic>> registerHost({
+    required String nodeName,
+    required String apiBase,
+    String role = 'worker-node',
+  }) async {
+    try {
+      final res = await _client.dio.post(
+        '/admin/discovery/hosts',
+        data: {
+          'node_name': nodeName.trim(),
+          'api_base': apiBase.trim(),
+          'role': role.trim(),
+        },
+      );
+      if (res.data is Map) {
+        return (res.data as Map).cast<String, dynamic>();
+      }
+      return {'status': 'ok'};
+    } on DioException catch (e) {
+      final detail = e.response?.data?['error'] ?? e.message;
+      throw Exception('Failed to register host: $detail');
+    }
+  }
+
+  Future<bool> deleteHost(String host) async {
+    try {
+      final res = await _client.dio.post(
+        '/admin/discovery/hosts/delete',
+        data: {'host': host.trim()},
+      );
+      return res.statusCode == 200;
+    } catch (e) {
+      throw Exception('Failed to remove host: $e');
+    }
+  }
+
+  Future<Map<String, dynamic>> pullModelOnHost({
+    required String apiBase,
+    required String modelName,
+  }) async {
+    try {
+      final res = await _client.dio.post(
+        '/admin/discovery/hosts/pull',
+        data: {
+          'api_base': apiBase.trim(),
+          'model': modelName.trim(),
+        },
+      );
+      if (res.data is Map) {
+        return (res.data as Map).cast<String, dynamic>();
+      }
+      return {'status': 'pull_initiated'};
+    } on DioException catch (e) {
+      final detail = e.response?.data?['error'] ?? e.message;
+      throw Exception('Failed to pull model on host: $detail');
+    }
+  }
+
+  Future<bool> deleteModelOnHost({
+    required String apiBase,
+    required String modelName,
+  }) async {
+    try {
+      final res = await _client.dio.post(
+        '/admin/discovery/hosts/delete-model',
+        data: {
+          'api_base': apiBase.trim(),
+          'model': modelName.trim(),
+        },
+      );
+      return res.statusCode == 200;
+    } on DioException catch (e) {
+      final detail = e.response?.data?['error'] ?? e.message;
+      throw Exception('Failed to delete model on host: $detail');
+    }
+  }
+
+  Future<Map<String, dynamic>> getQosStatus() async {
+    try {
+      final res = await _client.dio.get('/admin/discovery/qos/status');
+      if (res.statusCode == 200 && res.data is Map) {
+        return (res.data as Map).cast<String, dynamic>();
+      }
+      return {};
+    } catch (e) {
+      debugPrint('Error fetching QoS status: $e');
+      return {};
+    }
+  }
+
+  Future<Map<String, dynamic>> updateQosConfig(Map<String, dynamic> config) async {
+    try {
+      final res = await _client.dio.post(
+        '/admin/discovery/qos/config',
+        data: config,
+      );
+      if (res.data is Map) {
+        return (res.data as Map).cast<String, dynamic>();
+      }
+      return {'status': 'updated'};
+    } on DioException catch (e) {
+      final detail = e.response?.data?['error'] ?? e.message;
+      throw Exception('Failed to update QoS config: $detail');
+    }
+  }
+
+  Future<Map<String, dynamic>> simulateQosBurst({int durationSec = 12}) async {
+    try {
+      final res = await _client.dio.post(
+        '/admin/discovery/qos/simulate',
+        data: {'duration_sec': durationSec},
+      );
+      if (res.data is Map) {
+        return (res.data as Map).cast<String, dynamic>();
+      }
+      return {'status': 'simulation_started'};
+    } on DioException catch (e) {
+      final detail = e.response?.data?['error'] ?? e.message;
+      throw Exception('Failed to start QoS simulation: $detail');
+    }
+  }
+
+  Future<Map<String, dynamic>> clearQosQueue({bool resetHistory = false}) async {
+    try {
+      final res = await _client.dio.post(
+        '/admin/discovery/qos/clear',
+        data: {'reset_history': resetHistory},
+      );
+      if (res.data is Map) {
+        return (res.data as Map).cast<String, dynamic>();
+      }
+      return {'status': 'cleared'};
+    } on DioException catch (e) {
+      final detail = e.response?.data?['error'] ?? e.message;
+      throw Exception('Failed to clear QoS queue: $detail');
+    }
+  }
 }
+
+

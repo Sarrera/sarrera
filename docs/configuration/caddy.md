@@ -121,71 +121,58 @@ ai.internal.corp {
 
 ---
 
-## 🌐 Centralized Routing Directory
+## 🌐 Centralized Routing Directory & RBAC Perimeter
 
-To prevent asset collisions across different Single Page Applications (SPAs), Caddy supports **both** clean subdomains and subpaths across all 6 core platform services:
+> [!NOTE]
+> **Updated in v1.6.0:** Every platform portal and subdomain is protected by Caddy `forward_auth auth:8002/auth/verify?portal=<id>&redirect=1` and unified Single Sign-On (`/auth/sso?portal=<id>` -> `/__sarrera_sso`). Unauthenticated requests are redirected to `/#/login` and users without the corresponding portal checked in their `allowed_portals` RBAC profile receive `403 — Acceso Restringido por RBAC` (`/auth/denied`).
 
-| Service | Subdomain Route | Subpath Route | Internal Destination | Auth & SSO Behavior |
-| :--- | :--- | :--- | :--- | :--- |
-| **Sarrera Governance Portal** | `https://localhost/` | `/` | Static Flutter Web (`/var/www/portal`) | Platform Master Auth / Session Cookie |
-| **Open WebUI (Chat Portal)** | `https://chat.localhost/` | `/chat/*` | `open-webui:8080` | Trusted Header SSO (`X-User-Email`, `X-User-Role`) |
-| **LiteLLM Admin Console** | `https://gateway.localhost/ui/` | `/admin/litellm/*` | `litellm:4000/ui/` | Master Key Bearer Auth (`LITELLM_MASTER_KEY`) |
-| **Langfuse Audit Suite** | `https://audit.localhost/` | `/admin/audit/*` *(Redirect)* | `langfuse:3000` | NextAuth Cookie (`__Secure-next-auth.session-token`) |
-| **Langfuse Automated SSO** | `https://audit.localhost/sso` | `/admin/audit/sso` | Static SSO Bridge (`assets/sso-langfuse.html`) | Automated CSRF + Credentials Handshake |
-| **Ollama Model Inspector** | `https://ollama.localhost/` | `/admin/ollama/*` | Dashboard (`assets/ollama-dashboard.html`) | Web UI (`Accept: text/html`) / Direct API Proxy |
-| **Ollama Inference Engine** | `https://ollama.localhost/api/*` | `/admin/ollama/api/*` | `ollama-local:11434` | Direct Local REST / GGUF Tags API |
-| **MinIO S3 Storage Console** | `https://storage.localhost/` | `/admin/storage/*` | `minio:9001` | Root Credentials (`MINIO_ROOT_USER`) |
-| **OpenAI Inference Gateway** | `https://gateway.localhost/v1/*` | `/v1/*` | `litellm:4000/v1/*` | Virtual API Key (`sk-sarrera-...`) |
-| **Prometheus Metrics** *(v1.3.0+)* | `https://prometheus.localhost/` | `/admin/prometheus/*` | `prometheus:9090` | Internal admin console (no auth — restrict exposure) |
-| **Node Discovery** *(v1.3.0+)* | — | `/admin/discovery/*` | `discovery:8001` | Read-only JSON (HTTP SD targets) |
-| **Documentation Portal** | `https://docs.localhost/` | `/docs/*` | Static Docsify & Markdown Engine | Public Access / Multi-version Nav |
+| Portal ID | Service | Subdomain Route | Subpath / Launch Route | Internal Destination | Auth, RBAC & SSO Behavior |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| — | **Sarrera Governance Portal** | `https://localhost/` | `/` | Static Flutter Web (`/var/www/portal`) | Signed `sarrera_session` cookie (`ai-auth:8002`) |
+| `chat` | **Open WebUI (Chat Portal)** | `https://chat.localhost/` | `/auth/sso?portal=chat` (`/chat*`) | `open-webui:8080` | `forward_auth` (`portal=chat`) + Trusted Header SSO (`X-User-Email`, `X-User-Name`, `X-User-Role`, `X-User-Groups`) |
+| `litellm` | **LiteLLM Admin Console** | `https://gateway.localhost/ui` | `/auth/sso?portal=litellm` (`/admin/litellm/*`) | `litellm:4000` | `forward_auth` (`portal=litellm`) + SSO redirect to `/ui` |
+| `langfuse` | **Langfuse Audit Suite** | `https://audit.localhost/` | `/auth/sso?portal=langfuse` (`/admin/audit*`) | `langfuse:3000` | `forward_auth` (`portal=langfuse`) + Automated NextAuth `/api/auth/callback/credentials` SSO Handshake |
+| `ollama` | **Ollama Model Inspector** | `https://ollama.localhost/` | `/auth/sso?portal=ollama` (`/admin/ollama*`) | `ollama-local:11434` + `ollama-dashboard.html` | `forward_auth` (`portal=ollama`) + Content-Negotiated Web UI / API Proxy |
+| `minio` | **MinIO S3 Storage Console** | `https://storage.localhost/` | `/auth/sso?portal=minio` (`/admin/storage*`) | `minio:9001` | `forward_auth` (`portal=minio`) + Automated `/api/v1/login` STS Cookie Handshake |
+| `prometheus` | **Prometheus Metrics** | `https://prometheus.localhost/` | `/auth/sso?portal=prometheus` (`/admin/prometheus/*`) | `prometheus:9090` | `forward_auth` (`portal=prometheus`) + Lifecycle `/–/*` guard |
+| `discovery` | **Node Discovery & Hosts** | — | `/auth/sso?portal=discovery` (`/admin/discovery/*`) | `discovery:8001` | `forward_auth` (`portal=discovery`) + Host/Model Inventory JSON |
+| — | **OpenAI Inference Gateway** | `https://gateway.localhost/v1/*` | `/v1/*` | `litellm:4000/v1/*` | Virtual API Key (`sk-...`) |
 
 ---
 
-## 🔑 Single Sign-On (SSO) & Identity Federation
+## 🔑 Single Sign-On (SSO) & Per-Portal RBAC (`v1.6.0+`)
 
-Caddy serves as the unified identity gateway and SSO coordinator for the entire platform:
+Caddy and `ai-auth` (`services/auth/app.py`) act as the unified identity gateway, RBAC policy enforcement point, and cross-subdomain SSO bridge for the entire platform:
 
-### 1. Open WebUI Unified SSO (Trusted Header Flow)
-- **Reverse Proxy Header Injection**: When an authenticated administrator or developer navigates to Open WebUI (`https://chat.localhost/` or `https://chat.{$DOMAIN}/`), Caddy intercepts the request and injects trusted identity headers:
-  - `X-User-Email`: Injected from `sarrera_user_email` session cookie or the bootstrapped `${ADMIN_EMAIL}`.
-  - `X-User-Name`: Injected from `sarrera_user_name` or `${ADMIN_NAME}`.
-  - `X-User-Role`: Injected from `sarrera_user_role` (`admin` or `user`).
-- **Zero-Friction Login**: Open WebUI automatically signs the user in via its trusted header auth adapter (`WEBUI_AUTH_TRUSTED_EMAIL_HEADER`), assigns the correct role, issues a persistent JWT session, and displays the chat UI without prompting for separate credentials.
-- **Spoofing Protection**: Caddy automatically strips untrusted inbound `X-User-*` headers from external clients before setting verified values.
-
-### 2. Langfuse Automated SSO Bridge (`https://audit.localhost/sso`)
-- **The Challenge**: Langfuse v2 uses NextAuth with strict CSRF token validation and HTTP-only session cookies (`__Secure-next-auth.session-token`). Simple header injection cannot establish a valid NextAuth session cookie in modern browsers.
-- **The Solution - Automated SSO Handshake**:
-  Caddy serves the lightweight identity bridge [`assets/sso-langfuse.html`](file:///Users/mario/repositorios/sarrera/assets/sso-langfuse.html) on `https://audit.localhost/sso`:
-  1. **Session Check**: Queries `/api/auth/session` via `fetch()`. If a valid NextAuth session already exists, it immediately redirects the browser to the default project (`/project/proj_sarrera_default`).
-  2. **CSRF Acquisition**: If unauthenticated, it requests a fresh anti-CSRF token from `/api/auth/csrf`.
-  3. **Credentials Exchange**: Automatically issues an asynchronous `POST` to `/api/auth/callback/credentials` with the bootstrapped administrator credentials (`admin@sarrera.local` / master key).
-  4. **Cookie Ingestion & Redirect**: NextAuth sets the secure session cookie in the response, and the script redirects the user into the active audit project dashboard (`/project/proj_sarrera_default`), delivering seamless Single Sign-On from the Sarrera Admin Portal.
+### 1. Cross-Subdomain SSO Flow (`/auth/sso?portal=<id>` -> `/__sarrera_sso`)
+Because browsers isolate cookies across `*.localhost` subdomains, launching any service from the Sarrera Portal routes through `/auth/sso?portal=<id>`:
+1. **Session & RBAC Verification**: `ai-auth` validates the user's `sarrera_session` cookie and checks whether `<id>` is present in the user's effective `allowed_portals` (inheriting from their Client Group if not overridden at the user level).
+2. **Signed Cross-Subdomain Ticket**: If authorized, `ai-auth` issues a short-lived signed `sarrera_sso` token and redirects the browser to `https://<subdomain>/__sarrera_sso?portal=<id>&sarrera_sso=<token>`.
+3. **Subdomain Cookie & Native App Login**: `ai-auth` sets the `HttpOnly` `sarrera_session` cookie on the target subdomain so all subsequent requests pass Caddy `forward_auth`, and then executes the portal-specific SSO handshake:
+   - **Open WebUI (`chat`)**: Redirects to `/`, where Caddy's `forward_auth` strips any client-supplied headers and injects `X-User-Email`, `X-User-Name`, `X-User-Role`, and `X-User-Groups`.
+   - **Langfuse v2 (`langfuse`)**: Serves an auto-submitting SSO handshake page that fetches `/api/auth/csrf`, posts credentials to `/api/auth/callback/credentials`, establishes the `__Secure-next-auth.session-token` cookie, and redirects into `/project/proj_sarrera_default`.
+   - **MinIO Console (`minio`)**: Performs an automatic `POST /api/v1/login` STS session handshake and redirects into the S3 object browser.
+   - **LiteLLM (`litellm`)**, **Prometheus (`prometheus`)**, **Ollama (`ollama`)**, and **Discovery (`discovery`)**: Redirects directly into the target console with the verified subdomain session cookie.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Admin as Administrator (Portal)
+    actor User as Authenticated User (Portal)
     participant Caddy as Caddy Reverse Proxy
-    participant Bridge as SSO Bridge (sso-langfuse.html)
-    participant NextAuth as Langfuse NextAuth Engine
-    participant DB as PostgreSQL (ai-postgres)
+    participant Auth as ai-auth (:8002)
+    participant Target as Target Portal (Open WebUI / Langfuse / MinIO)
 
-    Admin->>Caddy: Click "Audit Suite" (audit.localhost/sso)
-    Caddy->>Bridge: Serve static sso-langfuse.html
-    Bridge->>NextAuth: GET /api/auth/session
-    NextAuth-->>Bridge: 401 Unauthenticated
-    Bridge->>NextAuth: GET /api/auth/csrf
-    NextAuth-->>Bridge: { "csrfToken": "abc123xyz" }
-    Bridge->>NextAuth: POST /api/auth/callback/credentials (admin@sarrera.local, csrfToken)
-    NextAuth->>DB: Verify credentials in public.users
-    DB-->>NextAuth: Match confirmed (admin=true, role=OWNER)
-    NextAuth-->>Bridge: Set-Cookie: __Secure-next-auth.session-token; 200 OK
-    Bridge->>Admin: window.location.replace('/project/proj_sarrera_default')
-    Admin->>Caddy: GET /project/proj_sarrera_default (with session-token)
-    Caddy->>NextAuth: Proxy request with cookie
-    NextAuth-->>Admin: Render Langfuse Project Audit Console
+    User->>Caddy: Click Portal Card (/auth/sso?portal=langfuse)
+    Caddy->>Auth: GET /auth/sso?portal=langfuse
+    Auth->>Auth: Verify sarrera_session + Check "langfuse" in allowed_portals (RBAC)
+    Auth-->>User: 302 Redirect -> https://audit.<domain>/__sarrera_sso?portal=langfuse&sarrera_sso=<ticket>
+    User->>Caddy: GET /__sarrera_sso (on audit.<domain>)
+    Caddy->>Auth: Proxy /__sarrera_sso
+    Auth-->>User: Set-Cookie: sarrera_session (on audit.<domain>) + Execute NextAuth / STS Handshake
+    User->>Caddy: GET /project/proj_sarrera_default
+    Caddy->>Auth: forward_auth /auth/verify?portal=langfuse&redirect=1
+    Auth-->>Caddy: 200 OK (RBAC Authorized)
+    Caddy->>Target: Proxy authenticated request
 ```
 
 ---

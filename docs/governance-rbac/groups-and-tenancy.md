@@ -161,3 +161,27 @@ LiteLLM always enforces both ceilings (dual-ceiling governance): an individual q
 **Where to toggle:**
 - In the **Onboard User** dialog (switch before creating the user).
 - In the **Solo Users**, **All Users Directory** and **Group Members** tables via the quota-source pill on each row.
+
+---
+
+## 7. Per-Portal RBAC & Single Sign-On (SSO)
+
+> [!NOTE]
+> **Available since v1.6.0.**
+
+Every Sarrera web portal and subdomain is protected at the Caddy reverse proxy edge via `forward_auth auth:8002/auth/verify?portal=<id>&redirect=1` and unified Single Sign-On (`/auth/sso?portal=<id>` -> `/__sarrera_sso`):
+
+| Portal ID | Service | Subdomain / Path | SSO Mechanism |
+| :--- | :--- | :--- | :--- |
+| `chat` | Open WebUI Chat | `chat.<domain>` / `/chat*` | Trusted headers (`X-User-Email`, `X-User-Name`, `X-User-Role`, `X-User-Groups`) |
+| `langfuse` | Langfuse v2 Audit Suite | `audit.<domain>` / `/admin/audit*` | NextAuth `/api/auth/callback/credentials` session cookie handshake |
+| `litellm` | LiteLLM Gateway Console | `gateway.<domain>` / `/admin/litellm/*` | Signed `sarrera_session` cookie + `/ui` redirect |
+| `ollama` | Ollama Compute Inspector | `ollama.<domain>` / `/admin/ollama*` | Signed `sarrera_session` cookie |
+| `minio` | MinIO S3 Object Storage | `storage.<domain>` / `/admin/storage*` | `/api/v1/login` STS session cookie handshake |
+| `prometheus` | Prometheus Hardware Telemetry | `prometheus.<domain>` / `/admin/prometheus/*` | Signed `sarrera_session` cookie |
+| `discovery` | Dynamic Node Discovery | `/admin/discovery/*` | Signed `sarrera_session` cookie |
+
+Administrators can check or uncheck each portal **one by one** (`allowed_portals`) on both **Client Groups** and **Individual Users** in:
+- **Users & Groups** (`Configure User` and `Configure Group` dialogs).
+- **Compute Nodes -> Tab 3 (RBAC Permissions Matrix)**.
+

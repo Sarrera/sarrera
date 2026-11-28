@@ -4,6 +4,113 @@ All notable changes to the Sarrera Edge Gateway and Governance Platform are docu
 
 ---
 
+## [v1.9.0] — 2026-11-28
+
+### 🛡️ Enhancements & New Features (MINOR)
+* **Pre-Inference Guardrails & Prompt DLP Engine (`services/discovery/guardrails_engine.py`, `/admin/discovery/guardrails/*`, `GuardrailsView`)** — [docs](../governance-rbac/guardrails-dlp.md):
+  * Implemented a modular, sub-millisecond **Guardrails & Data Loss Prevention (DLP)** engine integrated into the Sarrera Gatekeeper with **23 built-in industry detectors** combining **Cloudflare Zero Trust DLP Predefined Profiles**, **Cloudflare AI Gateway Guardrails (`P1` + `S1–S14`)**, and real mathematical checksums:
+    * **Spanish & EU PII / Cloudflare National IDs & Health (RGPD / LOPDGDD / HIPAA / ENS)**: Spanish **DNI/NIF & NIE** (modulo-23), **CIF**, **Social Security Number (NSS)** (mod-97), US SSN, EU/ES passports, **Health/PHI medical records & diagnoses**, emails (allowlist-aware), and phone numbers.
+    * **Financial Data / Cloudflare Financial (PCI-DSS / DORA)**: SEPA/Spanish **IBAN** (ISO 7064 MOD-97), credit/debit cards (**Luhn**), and **SWIFT/BIC & ABA routing** codes.
+    * **Developer Secrets / Cloudflare Credentials (OWASP LLM02)**: AWS, Azure SAS/Storage, GCP, Cloudflare API tokens, GitHub/GitLab/Slack/Stripe/OpenAI keys, PEM/SSH private keys, JWT/Bearer tokens, and database URIs with embedded passwords.
+    * **Cloudflare AI Guardrails (`P1`, `S1–S14`) & Corporate IP (OWASP LLM01 / LLM06 / LLM07)**: Prompt Injection & Jailbreak (`P1`), Code Interpreter Abuse / reverse shells / destructive commands (`S14`), malware/phishing/harmful content (`S1–S11`), specialized regulated advice (`S6`), IP/DRM bypass (`S8`), internal IPv4/domains, confidentiality headers, production SQL data dumps, and max prompt size limits.
+  * **Interactive Rule Editor, Cloudflare 1-Click Presets & JSON Import/Export (`POST /admin/discovery/guardrails/preset`)**:
+    * Every built-in rule can be adjusted and extended in-place with Cloudflare-style `min_matches` thresholds, additional regexes, extra keywords, per-rule exceptions, custom labels, and custom redaction tags.
+    * Full CRUD Custom Rule Editor with live regex/keyword matching preview, **4 one-click Cloudflare/Enterprise Preset Profiles**, and **JSON Import/Export**.
+  * **Deterministic Policy Precedence (`Global Override > User > Group`)**:
+    * When **Global Policy** is active, it applies universally and overrides all User and Group policies.
+    * When **Global Policy** is disabled, Sarrera evaluates individual **User policies** first and falls back to **Group policies** (merging multiple active groups by most-restrictive action: `block > redact > audit`).
+  * **3 Enforcement Actions**: **`block`** (immediate HTTP 400 OpenAI-compatible error with zero GPU/token usage), **`redact`** (in-place masking before reaching LiteLLM, Ollama, or Langfuse, with optional stream notice), and **`audit`** (dry-run logging).
+  * **Zero-Bypass Coverage**: Routed Open WebUI (`OPENAI_API_BASE_URL=http://discovery:8001/v1`) and `/v1/embeddings` + `/v1/responses` through the Guardrails Gatekeeper alongside IDE `/v1/chat/completions` traffic, persisted policies in a dedicated `discovery_data` Docker volume, and exposed a future-ready `GUARDRAILS_URL` hook for standalone container extraction.
+  * **SIEM SHA-256 (`CEF:0`) Integration (`POST /auth/compliance/internal-event`)**: Automatically records DLP blocks, redactions, and audit alerts into Sarrera's tamper-evident SHA-256 SIEM chain using only masked previews (never storing raw PII).
+  * **New Admin Portal View (`Guardrails & DLP`, `/guardrails`)**: Four-tab governance console featuring **Global Policy** management, **Group & User Policies** editor with live precedence indicators, **Live DLP Playground** with 1-click realistic test prompts, and **Incident History & KPIs**.
+
+---
+
+## [v1.8.0] — 2026-10-19
+
+### 🛡️ Enhancements & EU Security Compliance (MINOR)
+* **EU Regulatory Compliance & Cybersecurity Governance Engine (`/auth/compliance/*`, `CertificatesView`)** — [docs](../governance-rbac/eu-security-compliance.md):
+  * Implemented technical enforcement and real-time posture auditing (`GET /auth/compliance/status`) for mandatory European frameworks: **Directiva NIS2 (UE 2022/2555)**, **DORA (Reglamento UE 2022/2554)**, **Cyber Resilience Act (CRA — UE 2024/2847)**, **RGPD Art. 32 & 33**, **Esquema EUCS (ENISA Cloud Certification — Nivel Alto)**, **ISO/IEC 27001:2022**, and **Esquema Nacional de Seguridad (ENS RD 311/2022 — Categoría ALTA)**.
+  * **Tamper-Evident SHA-256 SIEM Audit Log (`GET /auth/compliance/audit-log`)**: Every authentication, MFA enrollment, RBAC/PAM portal check, and security event is recorded with cryptographic hash-chaining (`prev_hash -> entry_hash`) and exported in standard **SIEM Common Event Format (`CEF:0`)**.
+  * **NIS2 Art. 23 (24h/72h) & DORA Art. 19 Incident Reporting Engine (`POST /auth/compliance/incident`)**: Generates immutable forensic incident records with automatic legal SLA deadlines for **24h Early Warning**, **72h CSIRT Notification** (CCN-CERT / INCIBE-CERT / ENISA), and **30-day DORA Final Report**.
+  * **CRA CycloneDX 1.5 SBOM Generator (`GET /auth/compliance/sbom`)**: Live Software Bill of Materials inventory with verified Package URLs (`purl`) across all Sarrera services.
+  * **Immutable 3-2-1 Backup & Disaster Recovery Automation (`scripts/backup-drp.sh`)**: Atomic PostgreSQL (`litellm`, `langfuse`) and configuration snapshots with `SHA256SUMS` forensic manifest and `AES-256-CBC` (`PBKDF2 100,000 iterations`) encryption at rest.
+
+---
+
+## [v1.7.0] — 2026-10-19
+
+### 🚀 Enhancements & New Features (MINOR)
+* **Real-Time Capacity, Priority Queue & QoS Saturation Engine (`/admin/discovery/qos/*`, `/v1/chat/completions`, `CapacityView`)** — [docs](governance-rbac/tiers-and-quotas.md):
+  * Implemented a multi-threaded **Sarrera QoS & Priority Queue Gatekeeper** (`services/discovery/app.py` + `Caddyfile`) that tracks maximum concurrent inference slots per physical compute node (`sarrera-node-1`, `sarrera-node-2`, `sarrera-node-3`, and custom hosts) and per subscription tier (`tier-premium`, `tier-standard`, `tier-basic`).
+  * Added **4 selectable saturation & queue policies** (configurable globally or per Tier) plus combinable feature switches:
+    1. **`queue_notify` (Priority Queue + Live Client SSE Notification)**: Enqueues requests when all nodes are saturated, orders the queue by Tier priority (`Premium [100] > Standard [50] > Basic [10]`), and streams real-time SSE queue position and node assignment updates directly to Open WebUI and IDE clients.
+    2. **`overflow_fallback` (Intelligent Node/Model Overflow)**: Automatically redirects requests to a secondary fallback model/node with free slots without waiting when primary nodes reach 100% concurrency.
+    3. **`queue_silent` (Silent Priority Queue)**: Holds HTTP connections in priority order without injecting SSE status banners into the stream.
+    4. **`fast_reject_429` (Immediate HTTP 429 Rejection)**: Immediately returns `429 Too Many Requests` (`sarrera_capacity_exceeded`) when all concurrent slots are full.
+* **Real-Time Capacity & Queues Control Panel (`/capacity` & Overview Banner)**:
+  * New **Capacity & Queues** view in the Admin Control Panel with live 2.5s auto-refresh showing global slot utilization, per-machine active/max slots with live `[-]`/`[+]` capacity adjustment, per-tier concurrency and priority rules, live waiting queue table, and a 1-click **Multi-Tier Burst Simulator** (`POST /qos/simulate`).
+
+---
+
+## [v1.6.0] — 2026-10-13
+
+### 🚀 Enhancements & New Features (MINOR)
+* **Perimeter Authentication & Single Sign-On (SSO) Across All Platform Portals (`/auth/sso`, `/__sarrera_sso`, `Caddyfile`)** — [docs](governance-rbac/groups-and-tenancy.md):
+  * Enforced Caddy `forward_auth auth:8002` across **all 7 platform portals and subdomains** (`chat`, `langfuse`, `litellm`, `ollama`, `minio`, `prometheus`, `discovery`) on both subdomain (`*.localhost`, `*.nip.io`) and subpath (`/chat*`, `/admin/*`) routes—unauthenticated visitors are automatically redirected to `/login` and unauthorized users receive a styled `403 RBAC Access Denied` screen (`/auth/denied`).
+  * Implemented unified **Single Sign-On (`/auth/sso?portal=<id>` -> `/__sarrera_sso`)** that transfers the signed `sarrera_session` across subdomains and performs automatic zero-prompt sign-in for **Open WebUI** (via trusted headers `X-User-Email`, `X-User-Name`, `X-User-Role`, `X-User-Groups`), **Langfuse v2** (via headless organization/project initialization + NextAuth `/api/auth/callback/credentials` cookie handshake), **MinIO Console** (via `/api/v1/login` STS session cookie handshake), and **LiteLLM UI** (`/ui`).
+* **Granular Per-Portal RBAC for Client Groups & Individual Users (`allowed_portals`)**:
+  * Added `allowed_portals` permissions per **Client Group** and per **User** (stored in Authentik attributes and LiteLLM metadata with automatic group-to-user inheritance).
+  * Added one-by-one `FilterChip` portal checkboxes (`Open WebUI Chat`, `Langfuse Audit`, `LiteLLM Gateway`, `Ollama Engine`, `MinIO S3 Storage`, `Prometheus Metrics`, `Node Discovery`) in User Configuration, Group Configuration, the Compute Nodes RBAC Matrix tab, and the Developer Workspace SSO Portal Launcher.
+
+---
+
+## [v1.5.1] — 2026-10-13
+
+### 🐛 Bug Fixes & Improvements (PATCH)
+* **Global Text Selection & Copy Across All Portal Interfaces (`SelectionArea`)**:
+  * Wrapped `AppShell` (Admin Portal sidebar, header, and all views: `Overview`, `Tiers & Quotas`, `Users & Groups`, `Usage & Audit`, `Compute Nodes`, `SSL & Certificates`), `LandingView`, `DeveloperPortalView`, and modal inspection dialogs in Flutter `SelectionArea` widgets so all CanvasKit `Text` elements (IPs, hostnames, model tags, API keys, quotas, and CLI snippets) can be selected with the mouse and copied (`Cmd+C` / `Ctrl+C`).
+
+---
+
+## [v1.5.0] — 2026-10-13
+
+### 🚀 Enhancements & New Features (MINOR)
+* **Host & Ollama Model Inventory Manager (`/discovery/hosts`, Compute Nodes Tab 1)** — [docs](infrastructure/inference-nodes.md):
+  * Full per-machine inventory probing Ollama `/api/version`, `/api/tags` (installed models with size, family, parameter count, quantization), and `/api/ps` (models actively loaded in VRAM) across `sarrera-node-1`, `sarrera-node-2`, `sarrera-node-3`, and custom registered hosts.
+  * Remote model installation (`POST /discovery/hosts/pull`) with background streaming progress and remote model deletion (`POST /discovery/hosts/delete-model`) per host directly from the portal.
+  * One-click **Assign to LiteLLM** dialog on each installed model to publish load-balanced routes (`basic-coder`, `premium-coder`, `premium-reasoning`, or custom aliases) with weight, RPM, and TPM settings.
+* **User & Group Model / Node Access Control Matrix (Compute Nodes Tab 3 & Users View)** — [docs](infrastructure/inference-nodes.md):
+  * Interactive matrix and `FilterChip` selectors to assign allowed LiteLLM models (`allowed_models`) and allowed physical compute hosts (`allowed_nodes`) per **Client Group** and per **User**, persisted in Authentik attributes and applied to LiteLLM Virtual API Keys.
+* **Explicit MFA Switch in User Configuration** — [docs](governance-rbac/mfa.md):
+  * Redesigned the Google Authenticator TOTP 2FA management block in the User Configuration dialog as a permanent, clearly labeled `Switch` (`MFA ACTIVADO` / `MFA DESACTIVADO`) with direct QR provisioning and secret regeneration independent of password toggle state.
+
+---
+
+## [v1.4.0] — 2026-10-13
+
+### 🚀 Enhancements & New Features (MINOR)
+* **Unified Authentication & Perimeter Security Service (`ai-auth`, `/api/auth/*`)** — [docs](governance-rbac/mfa.md):
+  * New zero-dependency Python authentication microservice integrated with Caddy `forward_auth` (`sarrera_session` signed cookies) protecting administrative APIs and internal dashboards.
+  * Full **Username / Password + Google Authenticator TOTP (RFC 6238)** sign-in flow for both Platform Administrators and Developers.
+  * **Simultaneous Developer Login Form (`/login`)**: Developer login tab displays **Username / Corporate Email**, **Password**, and **Virtual API Key (`sk-...`)** simultaneously without requiring a mode toggle—entering a Virtual API Key authenticates directly without requiring username or password.
+  * **Self-Service Account Security Dialog**: Authenticated users and administrators can change their password and configure or rotate their Google Authenticator TOTP 2FA QR code directly from the portal header.
+* **Multi-Directory Active Directory (AD) & OpenLDAP Integration (`/api/auth/ldap/*`)** — [docs](governance-rbac/groups-and-tenancy.md):
+  * Connect multiple corporate Active Directory or OpenLDAP servers simultaneously with domain mapping, priority ordering, TLS/StartTLS support, and live connection testing.
+  * Automatic LDAPv3 Simple Bind authentication and on-the-fly LiteLLM Virtual API Key provisioning mapped to corporate token quotas.
+* **100% Token-Based Quota Governance (Zero Currency / Zero Money)** — [docs](governance-rbac/tiers-and-quotas.md):
+  * Replaced all monetary (`$` / `EUR`) billing fields across Tiers, Client Groups, Users, and Developer Portal with pure **monthly token quotas** (`max_tokens`, e.g., `1.5M`, `5M`, `10M` tokens) and internal LiteLLM unit conversion (`1 unit = 100,000 tokens`).
+* **Langfuse + LiteLLM Token Consumption Analytics (`/api/auth/consumption`)** — [docs](observability/cost-accounting.md):
+  * Real-time token consumption aggregation combining LiteLLM counters and Langfuse traces/observations (`prompt_tokens`, `completion_tokens`, `total_tokens`, request counts) broken down by **Company**, **Client Group / Department**, and **Individual User** with interactive filter pills in the Usage & Audit view.
+* **Multi-Node Multipass Cluster & Official Docker Hub Images (`cloudresources/sarrera-*`)** — [docs](infrastructure/inference-nodes.md):
+  * Added multi-arch Dockerfiles and automated cluster orchestrator (`scripts/deploy-multipass.sh`) deploying `sarrera-node-1` (Control Plane + Gateway) alongside `sarrera-node-2` and `sarrera-node-3` (dedicated Ollama + Prometheus exporter worker nodes).
+
+### 🐛 Bug Fixes & Improvements (PATCH)
+* **Flutter Web Password Input & Focus Stability**: Fixed issue where macOS Safari / Keychain autofill overlays blocked keyboard input on CanvasKit password fields (`login_screen.dart`, `login_dialog.dart`, `web/index.html`) and prevented `GoRouter` from resetting focus on login state updates.
+* **Cache-Busted Portal Builds (`scripts/build-portal.sh`)**: Added automatic `?v=<timestamp>` cache-busting query strings to `main.dart.js` and `flutter_bootstrap.js` and stripped deprecated service worker settings.
+
+---
+
 ## [v1.3.0] — 2026-10-05
 
 ### 🚀 Enhancements & New Features (MINOR)

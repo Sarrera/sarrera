@@ -1,0 +1,18 @@
+<!-- docs/_navbar.md -->
+
+* **Version: v1.4.0**
+  * [v1.4.0 (Current Release)](/ #/)
+  * [v1.3.0](/v1.3.0/ #/)
+  * [v1.2.0](/v1.2.0/ #/)
+  * [v1.1.0](/v1.1.0/ #/)
+  * [v1.0.0](/v1.0.0/ #/)
+  * [Versioning Policy](operations/versioning.md)
+  * [Changelog & History](operations/changelog.md)
+
+* **Documentation**
+  * [Quickstart](getting-started/quickstart.md)
+  * [Architecture](getting-started/architecture.md)
+  * [Docker Compose](configuration/docker-compose.md)
+  * [VS Code Guide](clients/vscode-continue.md)
+
+* [GitHub Repository](https://github.com/Sarrera/sarrera)

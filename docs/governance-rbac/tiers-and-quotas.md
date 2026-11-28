@@ -133,3 +133,24 @@ Sarrera adopts a **hybrid governance model** that combines administrative policy
 2. **Total Hardware Abstraction**: Developers never specify backend IP addresses, GPU port numbers, or raw GGUF filenames (e.g. `qwen2.5-coder:32b-instruct-q4_K_M`). They interact exclusively with canonical virtual identifiers (`basic-coder`, `premium-coder`).
 3. **Zero IDE Reconfiguration on Upgrades**: If your infrastructure team replaces an Ollama node with a multi-GPU vLLM cluster or upgrades 7B models from Qwen 2.5 to Qwen 3, only [`config/litellm-config.yaml`](file:///Users/mario/repositorios/sarrera/config/litellm-config.yaml) is updated. No changes are required in any developer's local VS Code configuration.
 4. **Automated Workspace Sync**: When a developer signs into Sarrera's **Developer Portal (`/my-portal`)**, the system inspects their assigned Tier and generates their ready-to-copy `~/.continue/config.json` containing only the models they are authorized to run.
+
+---
+
+## Real-Time Capacity, Priority Queues & Saturation Policies
+
+> [!NOTE] **Available since v1.7.0.**
+
+When incoming concurrent inference requests exceed the available physical compute slots across `sarrera-node-1`, `sarrera-node-2`, `sarrera-node-3`, or custom hosts, Sarrera's **QoS & Priority Queue Gatekeeper** (`/admin/discovery/qos/*` & `/capacity`) manages saturation dynamically:
+
+1. **`queue_notify` (Priority Queue + Live Client SSE Notification — Default)**:
+   - Requests are placed in a priority queue ordered by Tier weight (`tier-premium: 100` > `tier-standard: 50` > `tier-basic: 10`).
+   - Streaming clients (`stream: true` in Open WebUI or VS Code Continue/Cline) immediately receive an SSE status update showing their exact queue position and priority level (`⏳ [Sarrera QoS] Todos los nodos están ocupados... Posición #X en cola`), followed by an automatic node assignment notification as soon as a slot frees up.
+2. **`overflow_fallback` (Intelligent Node/Model Overflow)**:
+   - When all slots for the requested model are at 100% capacity, Sarrera automatically redirects the request to the Tier's configured fallback model/node if free slots are available, avoiding queue wait times.
+3. **`queue_silent` (Silent Priority Queue)**:
+   - Holds the HTTP connection in Tier priority order until a compute slot opens without injecting status text into the completion stream.
+4. **`fast_reject_429` (Immediate HTTP 429 Rejection)**:
+   - Immediately rejects excess concurrent requests with `HTTP 429 Too Many Requests` (`sarrera_capacity_exceeded`) when node or Tier concurrency reaches 100%.
+
+Administrators can monitor live slot usage, adjust per-machine maximum concurrent slots (`[-]` / `[+]`), customize per-Tier queue policies, and trigger multi-tier saturation simulations from the **Capacity & Queues (`/capacity`)** view in the Sarrera Control Panel.
+

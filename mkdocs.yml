@@ -53,10 +53,14 @@ nav:
       - Tiers & Quotas: governance-rbac/tiers-and-quotas.md
       - Key Management: governance-rbac/key-management.md
       - LiteLLM Dashboard: governance-rbac/litellm-dashboard.md
+      - Multi-Factor Auth (MFA): governance-rbac/mfa.md
+      - Guardrails & Prompt DLP: governance-rbac/guardrails-dlp.md
+      - EU Security & Compliance: governance-rbac/eu-security-compliance.md
   - Observability:
       - Langfuse Setup: observability/langfuse.md
       - Tracing & Metrics: observability/tracing-and-metrics.md
       - Cost Accounting: observability/cost-accounting.md
+      - Prometheus Telemetry: observability/prometheus-telemetry.md
   - Client Integration:
       - VS Code (Continue): clients/vscode-continue.md
       - Cline & Roo Code: clients/cline-and-roo.md

@@ -33,21 +33,39 @@ echo "=========================================================="
 echo " Generating API Key for User: ${USER_ID} in ${TIER}"
 echo "=========================================================="
 
+if [[ ! "$USER_ID" =~ ^[A-Za-z0-9._@+-]+$ ]]; then
+  echo "Invalid user_id '${USER_ID}'"; exit 1
+fi
+if [[ ! "$TIER" =~ ^(tier-(basic|standard|premium)|group-[A-Za-z0-9_-]+)$ ]]; then
+  echo "Invalid tier/group '${TIER}'"; exit 1
+fi
+if [[ ! "$DURATION" =~ ^[0-9]+[smhd]$ ]]; then
+  echo "Invalid duration '${DURATION}' (e.g. 30d, 12h)"; exit 1
+fi
+
+# Build JSON safely (department may contain quotes/spaces)
+PAYLOAD=$(USER_ID="$USER_ID" TIER="$TIER" DURATION="$DURATION" DEPT="$DEPT" python3 -c '
+import json, os, datetime
+e = os.environ
+print(json.dumps({
+    "team_id": e["TIER"],
+    "user_id": e["USER_ID"],
+    "key_alias": e["USER_ID"] + "-" + e["TIER"] + "-key",
+    "duration": e["DURATION"],
+    "metadata": {
+        "department": e["DEPT"],
+        "created_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    },
+}))')
+
 RESPONSE=$(curl -s -X POST "${LITELLM_URL}/key/generate" \
   -H "Authorization: Bearer ${MASTER_KEY}" \
   -H "Content-Type: application/json" \
-  -d "{
-    \"team_id\": \"${TIER}\",
-    \"user_id\": \"${USER_ID}\",
-    \"key_alias\": \"${USER_ID}-${TIER}-key\",
-    \"duration\": \"${DURATION}\",
-    \"metadata\": {
-      \"department\": \"${DEPT}\",
-      \"created_at\": \"$(date -u +"%Y-%m-%dT%H:%M:%SZ")\"
-    }
-  }")
+  -d "${PAYLOAD}")
 
-KEY=$(echo "$RESPONSE" | (command -v jq >/dev/null && jq -r '.key' || grep -o '"key":"[^"]*"' | cut -d'"' -f4))
+KEY=$(printf '%s' "$RESPONSE" | python3 -c 'import json,sys
+try: print(json.load(sys.stdin).get("key") or "")
+except Exception: print("")')
 
 if [ -z "$KEY" ] || [ "$KEY" = "null" ]; then
   echo "Error generating virtual API key:"

@@ -5,6 +5,8 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../domain/node_model.dart';
+import '../../users/domain/user_model.dart';
+import '../../users/domain/group_model.dart';
 import '../../auth/presentation/login_dialog.dart';
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;
@@ -16,22 +18,31 @@ class NodesView extends ConsumerStatefulWidget {
   ConsumerState<NodesView> createState() => _NodesViewState();
 }
 
-class _NodesViewState extends ConsumerState<NodesView> {
-  final _aliasController = TextEditingController(text: 'multipass-node');
-  final _backendController = TextEditingController(text: 'ollama/qwen2.5-coder:0.5b');
-  final _hostController = TextEditingController(text: 'http://192.168.252.46:11434');
+class _NodesViewState extends ConsumerState<NodesView> with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  final _aliasController = TextEditingController(text: 'basic-coder');
+  final _backendController = TextEditingController(text: 'ollama/qwen2.5-coder:1.5b');
+  final _hostController = TextEditingController(text: 'http://192.168.252.50:11434');
   final _rpmController = TextEditingController(text: '60');
   final _weightController = TextEditingController(text: '5');
 
   bool _isRegistering = false;
   bool _isPinging = false;
   String? _pingResult;
+  String _accessSearchQuery = '';
 
   final Map<String, int?> _nodePings = {};
   final Map<String, bool> _nodePinging = {};
 
   @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 3, vsync: this);
+  }
+
+  @override
   void dispose() {
+    _tabController.dispose();
     _aliasController.dispose();
     _backendController.dispose();
     _hostController.dispose();
@@ -176,83 +187,85 @@ class _NodesViewState extends ConsumerState<NodesView> {
   void _showTerminalModal(BuildContext context, NodeModel node) {
     showDialog(
       context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: AppTheme.surfaceElevated,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppTheme.surfaceBorder),
-        ),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 620),
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primary.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(8),
+      builder: (ctx) => SelectionArea(
+        child: Dialog(
+          backgroundColor: AppTheme.surfaceElevated,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: AppTheme.surfaceBorder),
+          ),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 620),
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(Icons.terminal, color: AppTheme.primary, size: 22),
                         ),
-                        child: const Icon(Icons.terminal, color: AppTheme.primary, size: 22),
-                      ),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Terminal & SSH: ${node.vmName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                          Text('Host IP: ${node.hostIp} · Port 22 / Multipass CLI', style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
-                        ],
-                      ),
-                    ],
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close, size: 20),
-                    onPressed: () => Navigator.of(ctx).pop(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              _buildCliSnippet(
-                title: '⚡ Fast Interactive Shell (Multipass CLI)',
-                description: 'Direct console access to the VM operating system without SSH keys',
-                command: 'multipass shell ${node.vmName}',
-              ),
-              const SizedBox(height: 12),
-              _buildCliSnippet(
-                title: '🔑 Direct SSH Network Access',
-                description: 'Standard SSH connection using system terminal',
-                command: 'ssh ubuntu@${node.hostIp}',
-              ),
-              const SizedBox(height: 12),
-              _buildCliSnippet(
-                title: '🐳 Docker Container Status Check',
-                description: 'Inspect Ollama, cAdvisor, and Node Exporter container states',
-                command: 'multipass exec ${node.vmName} -- sudo docker ps',
-              ),
-              const SizedBox(height: 12),
-              _buildCliSnippet(
-                title: '🤖 Ollama Local Models Inspection',
-                description: 'Verify downloaded models inside the node engine',
-                command: 'multipass exec ${node.vmName} -- sudo docker exec ollama ollama list',
-              ),
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  OutlinedButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    child: const Text('Close'),
-                  ),
-                ],
-              ),
-            ],
+                        const SizedBox(width: 12),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Terminal & SSH: ${node.vmName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                            Text('Host IP: ${node.hostIp} · Port 22 / Multipass CLI', style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                          ],
+                        ),
+                      ],
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 20),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                _buildCliSnippet(
+                  title: '⚡ Fast Interactive Shell (Multipass CLI)',
+                  description: 'Direct console access to the VM operating system without SSH keys',
+                  command: 'multipass shell ${node.vmName}',
+                ),
+                const SizedBox(height: 12),
+                _buildCliSnippet(
+                  title: '🔑 Direct SSH Network Access',
+                  description: 'Standard SSH connection using system terminal',
+                  command: 'ssh ubuntu@${node.hostIp}',
+                ),
+                const SizedBox(height: 12),
+                _buildCliSnippet(
+                  title: '🐳 Docker Container Status Check',
+                  description: 'Inspect Ollama, cAdvisor, and Node Exporter container states',
+                  command: 'multipass exec ${node.vmName} -- sudo docker ps',
+                ),
+                const SizedBox(height: 12),
+                _buildCliSnippet(
+                  title: '🤖 Ollama Local Models Inspection',
+                  description: 'Verify downloaded models inside the node engine',
+                  command: 'multipass exec ${node.vmName} -- sudo docker exec ollama ollama list',
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      child: const Text('Close'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -268,10 +281,11 @@ class _NodesViewState extends ConsumerState<NodesView> {
           borderRadius: BorderRadius.circular(16),
           side: const BorderSide(color: AppTheme.surfaceBorder),
         ),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 620),
-          padding: const EdgeInsets.all(24),
-          child: Column(
+        child: SelectionArea(
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 620),
+            padding: const EdgeInsets.all(24),
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -365,6 +379,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                 ],
               ),
             ],
+          ),
           ),
         ),
       ),
@@ -477,9 +492,20 @@ class _NodesViewState extends ConsumerState<NodesView> {
     }
   }
 
+  void _refreshAll() {
+    ref.read(hostsInventoryProvider.notifier).refresh();
+    ref.read(nodesProvider.notifier).refresh();
+    ref.read(usersProvider.notifier).refresh();
+    ref.read(groupsProvider.notifier).refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
     final nodesAsync = ref.watch(nodesProvider);
+    final hostsAsync = ref.watch(hostsInventoryProvider);
+    final usersAsync = ref.watch(usersProvider);
+    final groupsAsync = ref.watch(groupsProvider);
+    final auth = ref.watch(authProvider);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(32),
@@ -488,66 +514,125 @@ class _NodesViewState extends ConsumerState<NodesView> {
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Compute Nodes & Dynamic Orchestration',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.textPrimary,
-                        ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Real-time CPU, RAM, Disk & GPU telemetry aggregated from Prometheus, Node Exporter & cAdvisor.',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Gestor de Nodos / Hosts, Modelos Ollama & Permisos de Acceso',
+                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.textPrimary,
+                          ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Inspecciona qué modelos Ollama tiene instalados cada máquina física/VM, descarga nuevos modelos por host, publícalos en el router LiteLLM y define qué Usuarios o Grupos pueden usar cada Nodo y cada Modelo.',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
               ),
-              Row(
+              const SizedBox(width: 16),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
                 children: [
-                  ElevatedButton.icon(
+                  OutlinedButton.icon(
+                    onPressed: _refreshAll,
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Actualizar Todo'),
+                  ),
+                  OutlinedButton.icon(
                     onPressed: () {
                       html.window.open(ApiConstants.getPrometheusUrl(), '_blank');
                     },
-                    icon: const Icon(Icons.show_chart, size: 18),
-                    label: const Text('Open Prometheus Telemetry'),
+                    icon: const Icon(Icons.show_chart, size: 18, color: AppTheme.secondary),
+                    label: const Text('Prometheus'),
                   ),
-                  const SizedBox(width: 12),
-                  OutlinedButton.icon(
-                    onPressed: () => ref.read(nodesProvider.notifier).refresh(),
-                    icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('Refresh Nodes'),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      if (!auth.isAuthenticated) {
+                        LoginDialog.show(context);
+                        return;
+                      }
+                      _showRegisterHostDialog(context);
+                    },
+                    icon: const Icon(Icons.dns_outlined, size: 18),
+                    label: const Text('+ Añadir Host / Máquina'),
                   ),
                 ],
               ),
             ],
           ),
-          const SizedBox(height: 28),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final isWide = constraints.maxWidth > 900;
-              if (isWide) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: 20),
+          _buildArchitectureFlowBanner(),
+          const SizedBox(height: 20),
+          Container(
+            decoration: BoxDecoration(
+              color: AppTheme.surfaceElevated.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTheme.surfaceBorder),
+            ),
+            child: TabBar(
+              controller: _tabController,
+              onTap: (_) => setState(() {}),
+              indicatorColor: AppTheme.primary,
+              labelColor: AppTheme.primary,
+              unselectedLabelColor: AppTheme.textSecondary,
+              tabs: [
+                Tab(
+                  icon: const Icon(Icons.computer_rounded, size: 18),
+                  text: '1. Hosts / Máquinas y sus Modelos (${hostsAsync.value?.length ?? 0})',
+                ),
+                Tab(
+                  icon: const Icon(Icons.alt_route_rounded, size: 18),
+                  text: '2. Rutas y Balanceo LiteLLM (${nodesAsync.value?.length ?? 0})',
+                ),
+                Tab(
+                  icon: const Icon(Icons.verified_user_outlined, size: 18),
+                  text: '3. Acceso de Usuarios y Grupos a Nodos / Modelos',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          if (!auth.isAuthenticated)
+            _buildAuthRequiredCard()
+          else if (_tabController.index == 0)
+            _buildHostsInventoryTab(hostsAsync, nodesAsync.value ?? const [])
+          else if (_tabController.index == 1)
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isWide = constraints.maxWidth > 900;
+                if (isWide) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: _buildNodesTable(nodesAsync)),
+                      const SizedBox(width: 24),
+                      Expanded(flex: 2, child: _buildRegisterForm()),
+                    ],
+                  );
+                }
+                return Column(
                   children: [
-                    Expanded(flex: 3, child: _buildNodesTable(nodesAsync)),
-                    const SizedBox(width: 24),
-                    Expanded(flex: 2, child: _buildRegisterForm()),
+                    _buildNodesTable(nodesAsync),
+                    const SizedBox(height: 24),
+                    _buildRegisterForm(),
                   ],
                 );
-              }
-              return Column(
-                children: [
-                  _buildNodesTable(nodesAsync),
-                  const SizedBox(height: 24),
-                  _buildRegisterForm(),
-                ],
-              );
-            },
-          ),
+              },
+            )
+          else
+            _buildAccessControlTab(
+              hosts: hostsAsync.value ?? const [],
+              nodes: nodesAsync.value ?? const [],
+              usersAsync: usersAsync,
+              groupsAsync: groupsAsync,
+            ),
         ],
       ),
     );
@@ -1076,4 +1161,1414 @@ class _NodesViewState extends ConsumerState<NodesView> {
       ),
     );
   }
+
+  Widget _buildArchitectureFlowBanner() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppTheme.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.primary.withValues(alpha: 0.25)),
+      ),
+      child: Wrap(
+        spacing: 16,
+        runSpacing: 12,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          _buildFlowStepBadge(
+            step: '1',
+            title: 'Máquina / Host Ollama',
+            subtitle: 'Cada servidor o VM (ej. sarrera-node-1/2/3) tiene modelos descargados en su motor Ollama (:11434).',
+            icon: Icons.dns_rounded,
+            color: AppTheme.secondary,
+          ),
+          const Icon(Icons.arrow_forward_rounded, size: 18, color: AppTheme.textMuted),
+          _buildFlowStepBadge(
+            step: '2',
+            title: 'Publicación en LiteLLM',
+            subtitle: 'Publica un modelo de esa máquina como alias compartido (balanceo) o alias exclusivo del nodo.',
+            icon: Icons.alt_route_rounded,
+            color: AppTheme.primary,
+          ),
+          const Icon(Icons.arrow_forward_rounded, size: 18, color: AppTheme.textMuted),
+          _buildFlowStepBadge(
+            step: '3',
+            title: 'Permisos por Usuario y Grupo',
+            subtitle: 'Asigna qué Modelos y qué Nodos/Hosts puede utilizar cada Usuario o cada Grupo.',
+            icon: Icons.verified_user_outlined,
+            color: AppTheme.success,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFlowStepBadge({
+    required String step,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+  }) {
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 340),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceElevated.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, size: 18, color: color),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$step. $title',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHostsInventoryTab(AsyncValue<List<HostModel>> hostsAsync, List<NodeModel> allRoutes) {
+    return hostsAsync.when(
+      loading: () => const Center(
+        child: Padding(padding: EdgeInsets.all(48), child: CircularProgressIndicator()),
+      ),
+      error: (err, _) => _buildErrorCard(err.toString()),
+      data: (hosts) {
+        if (hosts.isEmpty) {
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Center(
+                child: Column(
+                  children: [
+                    const Icon(Icons.dns_outlined, size: 42, color: AppTheme.textMuted),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'No se encontraron máquinas registradas en el inventario',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    ElevatedButton.icon(
+                      onPressed: () => _showRegisterHostDialog(context),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('+ Añadir Host / Máquina Ollama'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (int i = 0; i < hosts.length; i++) ...[
+              if (i > 0) const SizedBox(height: 18),
+              _buildHostInventoryCard(hosts[i], allRoutes),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildHostInventoryCard(HostModel host, List<NodeModel> allRoutes) {
+    final metrics = host.metrics;
+    final statusColor = host.reachable ? AppTheme.success : AppTheme.error;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Host Header
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: statusColor.withValues(alpha: 0.35)),
+                  ),
+                  child: Icon(
+                    host.reachable ? Icons.computer_rounded : Icons.portable_wifi_off,
+                    color: statusColor,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            host.nodeName,
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: statusColor.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: statusColor.withValues(alpha: 0.35)),
+                            ),
+                            child: Text(
+                              host.reachable
+                                  ? 'ONLINE · ${host.latencyMs ?? 0}ms · Ollama v${host.version}'
+                                  : 'OFFLINE / UNREACHABLE',
+                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: statusColor),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppTheme.primary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              host.role.toUpperCase(),
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primary),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppTheme.surfaceElevated,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: AppTheme.surfaceBorder),
+                            ),
+                            child: Text(
+                              '${host.models.length} modelo(s) en disco · ${host.litellmRoutes.length} ruta(s) LiteLLM',
+                              style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      SelectableText(
+                        'Host IP: ${host.host}  ·  Ollama API: ${host.apiBase}',
+                        style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: AppTheme.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed: () => _showPullModelDialog(context, host),
+                      icon: const Icon(Icons.download_rounded, size: 16),
+                      label: const Text('+ Descargar Modelo (Pull)'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        _showPublishDefaultRouteForHost(host);
+                      },
+                      icon: const Icon(Icons.alt_route_rounded, size: 16, color: AppTheme.secondary),
+                      label: const Text('Asignar / Publicar en LiteLLM'),
+                    ),
+                    if (host.source == 'custom')
+                      IconButton(
+                        tooltip: 'Eliminar este Host personalizado',
+                        icon: const Icon(Icons.delete_outline, color: AppTheme.error, size: 18),
+                        onPressed: () async {
+                          await ref.read(hostsInventoryProvider.notifier).deleteHost(host.host);
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // Hardware Telemetry Bars
+            if (metrics != null && metrics.isLive) ...[
+              Row(
+                children: [
+                  _buildMetricBar('CPU', metrics.cpuPercent, Icons.memory, _getLoadColor(metrics.cpuPercent)),
+                  const SizedBox(width: 8),
+                  _buildMetricBar('RAM', metrics.memoryPercent, Icons.storage, _getLoadColor(metrics.memoryPercent)),
+                  const SizedBox(width: 8),
+                  _buildMetricBar('DISK', metrics.diskPercent, Icons.pie_chart_outline, _getLoadColor(metrics.diskPercent)),
+                  const SizedBox(width: 8),
+                  _buildGpuBadge(metrics),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+
+            // Active Pulls progress
+            if (host.activePulls.isNotEmpty) ...[
+              for (final pull in host.activePulls)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.secondary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppTheme.secondary.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.downloading_rounded, size: 18, color: AppTheme.secondary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Descarga en este Host (${pull['model']}): ${pull['status']} (${pull['percent'] ?? 0}%)',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => ref.read(hostsInventoryProvider.notifier).refresh(),
+                        icon: const Icon(Icons.refresh, size: 14),
+                        label: const Text('Actualizar estado', style: TextStyle(fontSize: 11)),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+
+            // Installed Models on this Host
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppTheme.surfaceElevated.withValues(alpha: 0.4),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppTheme.surfaceBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.layers_outlined, size: 16, color: AppTheme.secondary),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Modelos Ollama Instalados en ${host.nodeName} (${host.models.length})',
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                          ),
+                        ],
+                      ),
+                      if (host.runningModels.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: AppTheme.success.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            '🔥 En memoria VRAM/RAM ahora: ${host.runningModels.join(", ")}',
+                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.success),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (host.modelsDetail.isEmpty && host.models.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        host.reachable
+                            ? 'Esta máquina no tiene modelos instalados todavía. Pulsa "+ Descargar Modelo (Pull)" para instalar uno.'
+                            : 'No se pudo consultar /api/tags en ${host.apiBase} (${host.error ?? "sin conexión"}).',
+                        style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                      ),
+                    )
+                  else
+                    Column(
+                      children: [
+                        for (final modelDetail in (host.modelsDetail.isNotEmpty
+                            ? host.modelsDetail
+                            : host.models.map((m) => OllamaModelDetail(name: m)).toList()))
+                          _buildHostModelRow(host, modelDetail),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+
+            // Published LiteLLM Routes pointing to this Host
+            if (host.litellmRoutes.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text(
+                    'Rutas LiteLLM activas hacia esta máquina:',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted),
+                  ),
+                  for (final r in host.litellmRoutes)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.route, size: 12, color: AppTheme.primary),
+                          const SizedBox(width: 5),
+                          Text(
+                            '${r.modelName} → ${r.backendModel} (Weight ${r.weight})',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showPublishDefaultRouteForHost(HostModel host) {
+    final defaultModel = host.models.isNotEmpty ? host.models.first : 'qwen2.5-coder:1.5b';
+    _showPublishModelToLiteLLMDialog(context, host, defaultModel);
+  }
+
+  Widget _buildHostModelRow(HostModel host, OllamaModelDetail model) {
+    final isRunning = host.runningModels.contains(model.name);
+    final matchingRoutes = host.litellmRoutes
+        .where((r) => r.backendModel == model.name || r.rawModel.endsWith(model.name))
+        .toList();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppTheme.surface.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: matchingRoutes.isNotEmpty
+              ? AppTheme.primary.withValues(alpha: 0.35)
+              : AppTheme.surfaceBorder,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isRunning ? Icons.bolt_rounded : Icons.smart_toy_outlined,
+            size: 18,
+            color: isRunning ? AppTheme.success : AppTheme.secondary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  model.name,
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+                if (model.formattedSize.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surfaceElevated,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(model.formattedSize, style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary)),
+                  ),
+                if (model.parameterSize.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppTheme.secondary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      '${model.parameterSize}${model.quantizationLevel.isNotEmpty ? " · ${model.quantizationLevel}" : ""}',
+                      style: const TextStyle(fontSize: 10, color: AppTheme.secondary, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                if (isRunning)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppTheme.success.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Text('EN VRAM/RAM', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: AppTheme.success)),
+                  ),
+                if (matchingRoutes.isNotEmpty)
+                  for (final r in matchingRoutes)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primary.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: AppTheme.primary.withValues(alpha: 0.35)),
+                      ),
+                      child: Text(
+                        'Publicado en LiteLLM: ${r.modelName}',
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primary),
+                      ),
+                    )
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppTheme.warning.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Text(
+                      'No publicado aún en LiteLLM',
+                      style: TextStyle(fontSize: 10, color: AppTheme.warning, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            onPressed: () => _showPublishModelToLiteLLMDialog(context, host, model.name),
+            icon: const Icon(Icons.publish_rounded, size: 15, color: AppTheme.primary),
+            label: const Text('Asignar a LiteLLM', style: TextStyle(fontSize: 11)),
+          ),
+          const SizedBox(width: 6),
+          IconButton(
+            tooltip: 'Eliminar modelo ${model.name} de ${host.nodeName}',
+            icon: const Icon(Icons.delete_outline, size: 17, color: AppTheme.error),
+            onPressed: () => _confirmDeleteModelFromHost(host, model.name),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteModelFromHost(HostModel host, String modelName) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Eliminar modelo de la máquina?'),
+        content: Text(
+          'Se eliminará el modelo "$modelName" del disco de ${host.nodeName} (${host.apiBase}).',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Eliminar del Host'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    try {
+      final ok = await ref.read(hostsInventoryProvider.notifier).deleteModelOnHost(
+            apiBase: host.apiBase,
+            modelName: modelName,
+          );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ok ? '🗑️ Modelo $modelName eliminado de ${host.nodeName}' : 'No se pudo eliminar el modelo'),
+            backgroundColor: ok ? AppTheme.success : AppTheme.error,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e'), backgroundColor: AppTheme.error),
+        );
+      }
+    }
+  }
+
+  void _showRegisterHostDialog(BuildContext context) {
+    final nameCtrl = TextEditingController(text: 'sarrera-node-4');
+    final apiBaseCtrl = TextEditingController(text: 'http://192.168.252.60:11434');
+    String role = 'gpu-worker';
+    bool saving = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.dns_rounded, color: AppTheme.primary),
+              SizedBox(width: 10),
+              Text('Añadir Nueva Máquina / Host Ollama'),
+            ],
+          ),
+          content: SizedBox(
+            width: 480,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Registra cualquier servidor físico o VM con Ollama (:11434) para descubrir sus modelos instalados, monitorizar su telemetría en Prometheus y asignarle modelos o usuarios.',
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Nombre del Nodo / Host (ej. sarrera-node-4 o gpu-rtx4090)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: apiBaseCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'URL de Ollama API en esa máquina (ej. http://192.168.252.60:11434)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: role,
+                  decoration: const InputDecoration(labelText: 'Rol del Host en el Clúster'),
+                  items: const [
+                    DropdownMenuItem(value: 'gpu-worker', child: Text('GPU Worker Node')),
+                    DropdownMenuItem(value: 'cpu-worker', child: Text('CPU Worker Node')),
+                    DropdownMenuItem(value: 'gpu-premium', child: Text('GPU High-VRAM / Premium')),
+                    DropdownMenuItem(value: 'control-plane', child: Text('Control Plane + Local Inference')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setModalState(() => role = v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancelar'),
+            ),
+            ElevatedButton.icon(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setModalState(() => saving = true);
+                      try {
+                        final res = await ref.read(hostsInventoryProvider.notifier).registerHost(
+                              nodeName: nameCtrl.text.trim(),
+                              apiBase: apiBaseCtrl.text.trim(),
+                              role: role,
+                            );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          final reachable = res['probe'] is Map && res['probe']['reachable'] == true;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                reachable
+                                    ? '✅ Host ${nameCtrl.text.trim()} conectado y modelos inventariados'
+                                    : '⚠️ Host registrado (Ollama aún no responde en ${apiBaseCtrl.text.trim()})',
+                              ),
+                              backgroundColor: reachable ? AppTheme.success : AppTheme.warning,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setModalState(() => saving = false);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Error: $e'), backgroundColor: AppTheme.error),
+                          );
+                        }
+                      }
+                    },
+              icon: const Icon(Icons.save_outlined, size: 16),
+              label: Text(saving ? 'Conectando...' : 'Registrar Host'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showPullModelDialog(BuildContext context, HostModel host) {
+    final modelCtrl = TextEditingController(text: 'qwen2.5-coder:1.5b');
+    bool pulling = false;
+    const presetModels = [
+      'qwen2.5-coder:1.5b',
+      'qwen2.5-coder:7b',
+      'deepseek-r1:1.5b',
+      'deepseek-r1:8b',
+      'llama3.2:3b',
+      'codellama:7b',
+      'nomic-embed-text',
+    ];
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.download_rounded, color: AppTheme.secondary),
+              const SizedBox(width: 10),
+              Expanded(child: Text('Descargar Modelo en ${host.nodeName} (${host.host})')),
+            ],
+          ),
+          content: SizedBox(
+            width: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Se enviará una orden "POST /api/pull" directamente al motor Ollama de ${host.nodeName} (${host.apiBase}).',
+                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                ),
+                const SizedBox(height: 14),
+                const Text('Modelos recomendados (clic rápido):', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final pm in presetModels)
+                      ActionChip(
+                        label: Text(pm, style: const TextStyle(fontSize: 11, fontFamily: 'monospace')),
+                        onPressed: () => setModalState(() => modelCtrl.text = pm),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: modelCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Nombre del modelo en Ollama Library (ej. qwen2.5-coder:7b)',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: pulling ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancelar'),
+            ),
+            ElevatedButton.icon(
+              onPressed: pulling
+                  ? null
+                  : () async {
+                      final mName = modelCtrl.text.trim();
+                      if (mName.isEmpty) return;
+                      setModalState(() => pulling = true);
+                      try {
+                        await ref.read(hostsInventoryProvider.notifier).pullModelOnHost(
+                              apiBase: host.apiBase,
+                              modelName: mName,
+                            );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('⬇️ Descarga de "$mName" iniciada en ${host.nodeName}. Pulsa Actualizar para ver el progreso.'),
+                              backgroundColor: AppTheme.success,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setModalState(() => pulling = false);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Error al iniciar pull: $e'), backgroundColor: AppTheme.error),
+                          );
+                        }
+                      }
+                    },
+              icon: const Icon(Icons.cloud_download_outlined, size: 16),
+              label: Text(pulling ? 'Iniciando Pull...' : 'Iniciar Descarga en Host'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showPublishModelToLiteLLMDialog(BuildContext context, HostModel host, String ollamaModelName) {
+    final cleanBackend = ollamaModelName.startsWith('ollama/')
+        ? ollamaModelName
+        : 'ollama/$ollamaModelName';
+    final aliasCtrl = TextEditingController(text: 'basic-coder');
+    final backendCtrl = TextEditingController(text: cleanBackend);
+    final rpmCtrl = TextEditingController(text: '120');
+    final weightCtrl = TextEditingController(text: '5');
+    bool publishing = false;
+
+    final suggestedAliases = <String>{
+      'basic-coder',
+      'premium-coder',
+      'reasoning-pro',
+      '${host.nodeName}-${ollamaModelName.split(":").first}',
+      host.nodeName,
+    }.toList();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.alt_route_rounded, color: AppTheme.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('Asignar / Publicar Modelo de ${host.nodeName} en LiteLLM'),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Conecta el modelo "$ollamaModelName" alojado en ${host.nodeName} (${host.apiBase}) al router de LiteLLM. Puedes sumarlo a un pool compartido (ej. basic-coder) o crear un alias exclusivo para esta máquina.',
+                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                ),
+                const SizedBox(height: 14),
+                const Text('Alias sugeridos (clic para elegir):', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final sa in suggestedAliases)
+                      ActionChip(
+                        label: Text(sa, style: const TextStyle(fontSize: 11, fontFamily: 'monospace')),
+                        onPressed: () => setModalState(() => aliasCtrl.text = sa),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: aliasCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Alias Público en LiteLLM (el nombre que verán los usuarios/IDEs)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: backendCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Modelo Backend en Ollama (prefijo ollama/)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: rpmCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Límite RPM'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: weightCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Peso de Balanceo (Weight)'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: publishing ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancelar'),
+            ),
+            ElevatedButton.icon(
+              onPressed: publishing
+                  ? null
+                  : () async {
+                      setModalState(() => publishing = true);
+                      final ok = await ref.read(nodesProvider.notifier).registerNode(
+                            modelAlias: aliasCtrl.text.trim(),
+                            backendModel: backendCtrl.text.trim(),
+                            apiBase: host.apiBase,
+                            rpm: int.tryParse(rpmCtrl.text.trim()) ?? 120,
+                            weight: int.tryParse(weightCtrl.text.trim()) ?? 5,
+                          );
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              ok
+                                  ? '🚀 Modelo publicado como "${aliasCtrl.text.trim()}" apuntando a ${host.nodeName}'
+                                  : '❌ Error al publicar ruta en LiteLLM',
+                            ),
+                            backgroundColor: ok ? AppTheme.success : AppTheme.error,
+                          ),
+                        );
+                      }
+                    },
+              icon: const Icon(Icons.publish_rounded, size: 16),
+              label: Text(publishing ? 'Publicando...' : 'Publicar en LiteLLM'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAccessControlTab({
+    required List<HostModel> hosts,
+    required List<NodeModel> nodes,
+    required AsyncValue<List<UserModel>> usersAsync,
+    required AsyncValue<List<GroupModel>> groupsAsync,
+  }) {
+    final availableModels = <String>{
+      'basic-coder',
+      'premium-coder',
+      'reasoning-pro',
+      ...nodes.map((n) => n.modelName),
+      for (final h in hosts) ...h.litellmRoutes.map((r) => r.modelName),
+    }.where((s) => s.isNotEmpty).toList()
+      ..sort();
+
+    final availableHostNames = <String>{
+      'sarrera-node-1',
+      'sarrera-node-2',
+      'sarrera-node-3',
+      ...hosts.map((h) => h.nodeName),
+    }.where((s) => s.isNotEmpty).toList()
+      ..sort();
+
+    final users = usersAsync.value ?? const [];
+    final groups = groupsAsync.value ?? const [];
+    final q = _accessSearchQuery.trim().toLowerCase();
+
+    final filteredGroups = groups.where((g) {
+      if (q.isEmpty) return true;
+      return g.groupId.toLowerCase().contains(q) ||
+          g.groupAlias.toLowerCase().contains(q) ||
+          g.company.toLowerCase().contains(q);
+    }).toList();
+
+    final filteredUsers = users.where((u) {
+      if (q.isEmpty) return true;
+      return u.userId.toLowerCase().contains(q) ||
+          (u.userAlias?.toLowerCase().contains(q) ?? false) ||
+          (u.userEmail?.toLowerCase().contains(q) ?? false) ||
+          u.company.toLowerCase().contains(q);
+    }).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Matriz de Permisos RBAC: ¿Qué Usuarios y Grupos pueden usar qué Portales, Nodos y Modelos?',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            'Autoriza o restringe uno a uno los Portales Web (con Single Sign-On), modelos de LiteLLM y máquinas/hosts para cada Grupo o Usuario.',
+                            style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(
+                      width: 300,
+                      child: TextField(
+                        onChanged: (v) => setState(() => _accessSearchQuery = v),
+                        decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.search, size: 18),
+                          hintText: 'Filtrar usuario, grupo o empresa...',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+
+                // GROUPS ACCESS SECTION
+                Text(
+                  'Grupos / Equipos (${filteredGroups.length})',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.secondary),
+                ),
+                const SizedBox(height: 10),
+                if (filteredGroups.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text('No hay grupos que coincidan con el filtro.', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                  )
+                else
+                  for (final g in filteredGroups)
+                    _buildAccessRowCard(
+                      title: '${g.groupAlias} (${g.groupId})',
+                      subtitle: 'Empresa: ${g.company} · Tier: ${g.tier} · Miembros: ${g.memberCount}',
+                      icon: Icons.groups_rounded,
+                      accentColor: AppTheme.secondary,
+                      allowedModels: g.allowedModels,
+                      allowedNodes: g.allowedNodes,
+                      allowedPortals: g.allowedPortals,
+                      onEdit: () => _showEntityAccessDialog(
+                        context: context,
+                        title: 'Permisos RBAC de Grupo: ${g.groupAlias}',
+                        initialModels: g.allowedModels,
+                        initialNodes: g.allowedNodes,
+                        initialPortals: g.allowedPortals,
+                        availableModels: availableModels,
+                        availableNodes: availableHostNames,
+                        onSave: (models, nodesList, portalsList) async {
+                          return ref.read(groupsProvider.notifier).updateGroupModelAndNodeAccess(
+                                groupId: g.groupId,
+                                allowedModels: models,
+                                allowedNodes: nodesList,
+                                allowedPortals: portalsList,
+                                existingMetadata: g.metadata,
+                              );
+                        },
+                      ),
+                    ),
+
+                const SizedBox(height: 24),
+                // USERS ACCESS SECTION
+                Text(
+                  'Usuarios Individuales y Miembros (${filteredUsers.length})',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.primary),
+                ),
+                const SizedBox(height: 10),
+                if (filteredUsers.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text('No hay usuarios que coincidan con el filtro.', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                  )
+                else
+                  for (final u in filteredUsers)
+                    _buildAccessRowCard(
+                      title: '${u.userAlias?.isNotEmpty == true ? u.userAlias : u.userId} (@${u.userId})',
+                      subtitle: 'Empresa: ${u.company} · Rol: ${u.roleLabel} · ${u.isGroupMember ? "Grupo: ${u.assignedGroupId}" : "Solo (${u.primaryTier})"}',
+                      icon: Icons.person_outline,
+                      accentColor: AppTheme.primary,
+                      allowedModels: u.allowedModels,
+                      allowedNodes: u.allowedNodes,
+                      allowedPortals: u.allowedPortals,
+                      onEdit: () => _showEntityAccessDialog(
+                        context: context,
+                        title: 'Permisos RBAC de Usuario: @${u.userId}',
+                        initialModels: u.allowedModels,
+                        initialNodes: u.allowedNodes,
+                        initialPortals: u.allowedPortals,
+                        availableModels: availableModels,
+                        availableNodes: availableHostNames,
+                        onSave: (models, nodesList, portalsList) async {
+                          return ref.read(usersProvider.notifier).updateUserModelAndNodeAccess(
+                                userId: u.userId,
+                                allowedModels: models,
+                                allowedNodes: nodesList,
+                                allowedPortals: portalsList,
+                                existingMetadata: u.metadata,
+                              );
+                        },
+                      ),
+                    ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAccessRowCard({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color accentColor,
+    required List<String> allowedModels,
+    required List<String> allowedNodes,
+    required List<String> allowedPortals,
+    required VoidCallback onEdit,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceElevated.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.surfaceBorder),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: accentColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, color: accentColor, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textPrimary)),
+                const SizedBox(height: 2),
+                Text(subtitle, style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 4,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppTheme.accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: AppTheme.accent.withValues(alpha: 0.35)),
+                  ),
+                  child: Text(
+                    'Portales (${allowedPortals.length}): ${allowedPortals.join(", ")}',
+                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTheme.accent),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
+                  ),
+                  child: Text(
+                    allowedModels.isEmpty
+                        ? 'Modelos: Todos los del Tier'
+                        : 'Modelos (${allowedModels.length}): ${allowedModels.join(", ")}',
+                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTheme.primary),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppTheme.secondary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: AppTheme.secondary.withValues(alpha: 0.3)),
+                  ),
+                  child: Text(
+                    allowedNodes.isEmpty
+                        ? 'Nodos/Hosts: Todos los del Clúster'
+                        : 'Nodos (${allowedNodes.length}): ${allowedNodes.join(", ")}',
+                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTheme.secondary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          OutlinedButton.icon(
+            onPressed: onEdit,
+            icon: const Icon(Icons.tune_rounded, size: 15),
+            label: const Text('Portales / Nodos / Modelos', style: TextStyle(fontSize: 11)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showEntityAccessDialog({
+    required BuildContext context,
+    required String title,
+    required List<String> initialModels,
+    required List<String> initialNodes,
+    required List<String> initialPortals,
+    required List<String> availableModels,
+    required List<String> availableNodes,
+    required Future<bool> Function(List<String> models, List<String> nodes, List<String> portals) onSave,
+  }) {
+    final selectedModels = Set<String>.from(initialModels);
+    final selectedNodes = Set<String>.from(initialNodes);
+    final selectedPortals = Set<String>.from(initialPortals);
+    bool saving = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.verified_user_outlined, color: AppTheme.primary),
+              const SizedBox(width: 10),
+              Expanded(child: Text(title)),
+            ],
+          ),
+          content: SizedBox(
+            width: 580,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        '1. Portales Web Autorizados (RBAC + Single Sign-On)',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.accent),
+                      ),
+                      Row(
+                        children: [
+                          TextButton(
+                            onPressed: () => setModalState(() {
+                              selectedPortals
+                                ..clear()
+                                ..addAll(ApiConstants.allPortalIds);
+                            }),
+                            child: const Text('Todos', style: TextStyle(fontSize: 11)),
+                          ),
+                          TextButton(
+                            onPressed: () => setModalState(() {
+                              selectedPortals
+                                ..clear()
+                                ..add('chat');
+                            }),
+                            child: const Text('Solo Chat', style: TextStyle(fontSize: 11)),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const Text(
+                    'Marca uno a uno los portales a los que tiene acceso autenticado con SSO (Chat, Langfuse, LiteLLM, Ollama, MinIO, Prometheus, Discovery):',
+                    style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final p in ApiConstants.portalCatalog.entries)
+                        FilterChip(
+                          label: Text(
+                            p.value,
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          selected: selectedPortals.contains(p.key),
+                          selectedColor: AppTheme.accent.withValues(alpha: 0.25),
+                          checkmarkColor: AppTheme.accent,
+                          onSelected: (val) {
+                            setModalState(() {
+                              if (val) {
+                                selectedPortals.add(p.key);
+                              } else {
+                                selectedPortals.remove(p.key);
+                              }
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  const Divider(),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        '2. Modelos LiteLLM Permitidos',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.primary),
+                      ),
+                      TextButton(
+                        onPressed: () => setModalState(() => selectedModels.clear()),
+                        child: const Text('Permitir todos (por defecto)', style: TextStyle(fontSize: 11)),
+                      ),
+                    ],
+                  ),
+                  const Text(
+                    'Selecciona qué modelos o rutas puede invocar. Si no marcas ninguno, podrá usar todos los modelos incluidos en su Tier/Grupo.',
+                    style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final m in availableModels)
+                        FilterChip(
+                          label: Text(m, style: const TextStyle(fontSize: 11, fontFamily: 'monospace')),
+                          selected: selectedModels.contains(m),
+                          selectedColor: AppTheme.primary.withValues(alpha: 0.25),
+                          checkmarkColor: AppTheme.primary,
+                          onSelected: (val) {
+                            setModalState(() {
+                              if (val) {
+                                selectedModels.add(m);
+                              } else {
+                                selectedModels.remove(m);
+                              }
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  const Divider(),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        '3. Nodos / Máquinas Físicas Permitidas',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.secondary),
+                      ),
+                      TextButton(
+                        onPressed: () => setModalState(() => selectedNodes.clear()),
+                        child: const Text('Permitir todos los hosts', style: TextStyle(fontSize: 11)),
+                      ),
+                    ],
+                  ),
+                  const Text(
+                    'Selecciona en qué máquinas del clúster puede ejecutar inferencia. Si no marcas ninguna, podrá balancear en cualquier nodo activo.',
+                    style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final n in availableNodes)
+                        FilterChip(
+                          label: Text(n, style: const TextStyle(fontSize: 11, fontFamily: 'monospace')),
+                          selected: selectedNodes.contains(n),
+                          selectedColor: AppTheme.secondary.withValues(alpha: 0.25),
+                          checkmarkColor: AppTheme.secondary,
+                          onSelected: (val) {
+                            setModalState(() {
+                              if (val) {
+                                selectedNodes.add(n);
+                              } else {
+                                selectedNodes.remove(n);
+                              }
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancelar'),
+            ),
+            ElevatedButton.icon(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setModalState(() => saving = true);
+                      try {
+                        final ok = await onSave(
+                          selectedModels.toList(),
+                          selectedNodes.toList(),
+                          selectedPortals.toList(),
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(ok ? '✅ Permisos RBAC de Portales, Modelos y Nodos actualizados' : '❌ Error al guardar permisos'),
+                              backgroundColor: ok ? AppTheme.success : AppTheme.error,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setModalState(() => saving = false);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Error: $e'), backgroundColor: AppTheme.error),
+                          );
+                        }
+                      }
+                    },
+              icon: const Icon(Icons.save_outlined, size: 16),
+              label: Text(saving ? 'Guardando...' : 'Guardar Permisos RBAC'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
+

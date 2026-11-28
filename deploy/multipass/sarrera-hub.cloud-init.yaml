@@ -17,7 +17,7 @@ write_files:
   # keeps 127.0.0.53 so there is no port 53 conflict.
   - path: /etc/dnsmasq.d/00-base.conf
     content: |
-      bind-dynamic
+      bind-interfaces
       except-interface=lo
       except-interface=docker0
       no-hosts

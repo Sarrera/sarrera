@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/theme/app_theme.dart';
+import '../auth/presentation/account_security_dialog.dart';
 import '../auth/presentation/login_dialog.dart';
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;
@@ -18,8 +19,9 @@ class AppShell extends ConsumerWidget {
     final location = GoRouterState.of(context).matchedLocation;
     final auth = ref.watch(authProvider);
 
-    return Scaffold(
-      body: Row(
+    return SelectionArea(
+      child: Scaffold(
+        body: Row(
         children: [
           // Sidebar
           Container(
@@ -141,9 +143,23 @@ class AppShell extends ConsumerWidget {
                         onTap: () => context.go('/nodes'),
                       ),
                       _NavItem(
-                        title: 'TLS & Certificates',
-                        icon: Icons.lock_outline,
-                        activeIcon: Icons.lock,
+                        title: 'Capacity & Queues',
+                        icon: Icons.speed_outlined,
+                        activeIcon: Icons.speed,
+                        isSelected: location.startsWith('/capacity'),
+                        onTap: () => context.go('/capacity'),
+                      ),
+                      _NavItem(
+                        title: 'Guardrails & DLP',
+                        icon: Icons.policy_outlined,
+                        activeIcon: Icons.policy,
+                        isSelected: location.startsWith('/guardrails'),
+                        onTap: () => context.go('/guardrails'),
+                      ),
+                      _NavItem(
+                        title: 'Security & EU Compliance',
+                        icon: Icons.verified_user_outlined,
+                        activeIcon: Icons.verified_user,
                         isSelected: location.startsWith('/certificates'),
                         onTap: () => context.go('/certificates'),
                       ),
@@ -226,12 +242,35 @@ class AppShell extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          auth.isAuthenticated ? 'Admin Authenticated' : 'Guest / Read-Only',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                       Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              auth.isAuthenticated ? 'Admin (${auth.userId ?? "admin"})' : 'Guest / Read-Only',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                            ),
+                            if (auth.isAuthenticated)
+                              Text(
+                                auth.mfaEnabled ? 'MFA Google Auth: Activo' : 'MFA: No activado',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: auth.mfaEnabled ? AppTheme.success : AppTheme.textMuted,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
+                      if (auth.isAuthenticated)
+                        IconButton(
+                          icon: Icon(
+                            auth.mfaEnabled ? Icons.verified_user : Icons.shield_outlined,
+                            size: 18,
+                            color: auth.mfaEnabled ? AppTheme.success : AppTheme.secondary,
+                          ),
+                          tooltip: 'Seguridad y MFA (Google Authenticator)',
+                          onPressed: () => AccountSecurityDialog.show(context),
+                        ),
                       IconButton(
                         icon: Icon(
                           auth.isAuthenticated ? Icons.logout : Icons.login,
@@ -307,7 +346,25 @@ class AppShell extends ConsumerWidget {
                         ),
                       ),
                     )
-                  else
+                  else ...[
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: OutlinedButton.icon(
+                        onPressed: () => AccountSecurityDialog.show(context),
+                        icon: Icon(
+                          auth.mfaEnabled ? Icons.verified_user : Icons.shield_outlined,
+                          size: 16,
+                          color: auth.mfaEnabled ? AppTheme.success : AppTheme.secondary,
+                        ),
+                        label: Text(
+                          auth.mfaEnabled ? 'MFA Activo' : 'Activar MFA (2FA)',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        ),
+                      ),
+                    ),
                     Padding(
                       padding: const EdgeInsets.only(right: 16),
                       child: OutlinedButton.icon(
@@ -322,6 +379,7 @@ class AppShell extends ConsumerWidget {
                         ),
                       ),
                     ),
+                  ],
                   IconButton(
                     icon: const Icon(Icons.help_outline, size: 20),
                     tooltip: 'Open GitHub Pages Documentation',
@@ -334,6 +392,7 @@ class AppShell extends ConsumerWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }

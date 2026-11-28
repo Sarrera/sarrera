@@ -2,11 +2,14 @@
 # Sarrera Edge Reverse Proxy - Caddyfile
 # Unified TLS Termination, Security Perimeter, and Microservice Routing
 # ==============================================================================
+{
+    default_sni {$DOMAIN:sarrera.local}
+}
 
 # ==============================================================================
 # 1. APEX DOMAIN / MAIN HUB: Sarrera Service Portal ("Pantalla de Caddy")
 # ==============================================================================
-{$DOMAIN:localhost} {
+{$DOMAIN:localhost}, 192.168.252.46, localhost {
     # --------------------------------------------------------------------------
     # TLS Certificate Management Examples
     # --------------------------------------------------------------------------
@@ -25,12 +28,16 @@
     # }
     # --------------------------------------------------------------------------
 
-    # Perimeter Security Headers
+    # Perimeter Security Headers (NIS2 / RGPD Art. 32 / ENS / ISO 27002)
     header {
-        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
         X-Content-Type-Options "nosniff"
         X-Frame-Options "SAMEORIGIN"
         X-XSS-Protection "1; mode=block"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
+        X-Permitted-Cross-Domain-Policies "none"
+        -Server
     }
 
     # Brand Vector & Icon Assets (External / Brand references)
@@ -39,9 +46,29 @@
         file_server
     }
 
+    # Sarrera Session / SSO Service (login, logout, MFA verification, RBAC & SSO bridge)
+    handle /auth/* {
+        reverse_proxy auth:8002
+    }
+    handle /__sarrera_sso* {
+        reverse_proxy auth:8002
+    }
+
     # Official Documentation & Runbooks (Hosted on GitHub Pages)
     handle /docs* {
         redir https://sarrera.github.io/sarrera/ 302
+    }
+
+    # Sarrera Guardrails DLP & QoS Priority Queue Gatekeeper for Inference & Embeddings
+    @qos_completions path /v1/chat/completions /v1/completions /v1/embeddings /v1/responses
+    handle @qos_completions {
+        reverse_proxy discovery:8001 {
+            flush_interval -1
+            header_up Host {upstream_hostport}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
     }
 
     # OpenAI-Compatible Inference API for IDEs (VS Code Continue, Cline, Roo Code)
@@ -54,8 +81,11 @@
         }
     }
 
-    # LiteLLM Admin Management Console
+    # LiteLLM Admin Management UI & Console (Authenticated via Sarrera RBAC)
     handle_path /admin/litellm/* {
+        forward_auth auth:8002 {
+            uri /auth/verify
+        }
         reverse_proxy litellm:4000 {
             header_up Host {upstream_hostport}
             header_up X-Real-IP {remote_host}
@@ -65,14 +95,27 @@
     }
     # LiteLLM static assets prefix
     handle /litellm-asset-prefix/* {
+        forward_auth auth:8002 {
+            uri /auth/verify
+        }
         reverse_proxy litellm:4000
     }
     handle /swagger/* {
+        forward_auth auth:8002 {
+            uri /auth/verify?portal=litellm&redirect=1
+        }
         reverse_proxy litellm:4000
     }
 
-    # Prometheus Hardware & Telemetry API
+    # Prometheus Hardware & Telemetry API (RBAC verified; queried by the portal via XHR)
     handle_path /admin/prometheus/* {
+        # Lifecycle/management endpoints are never exposed through the edge
+        @prom_lifecycle path /-/*
+        respond @prom_lifecycle 403
+
+        forward_auth auth:8002 {
+            uri /auth/verify
+        }
         reverse_proxy prometheus:9090 {
             header_up Host {upstream_hostport}
             header_up X-Real-IP {remote_host}
@@ -81,29 +124,47 @@
         }
     }
 
-    # Dynamic Compute Node Discovery Service (Prometheus HTTP SD)
+    # Dynamic Compute Node Discovery Service (Prometheus HTTP SD & Host Inventory)
+    # (Prometheus itself reaches discovery:8001 internally, not through Caddy)
     handle_path /admin/discovery/* {
+        forward_auth auth:8002 {
+            uri /auth/verify?portal=discovery&redirect=1
+        }
         reverse_proxy discovery:8001
     }
 
-    # Langfuse Observability & Trace Auditing -> Redirect to dedicated audit subdomain
+    # Langfuse Public Health / Traces API used by Sarrera Portal telemetry XHR
+    handle_path /admin/audit/api/* {
+        forward_auth auth:8002 {
+            uri /auth/verify
+        }
+        rewrite * /api{uri}
+        reverse_proxy langfuse:3000 {
+            header_up Host {upstream_hostport}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    # Langfuse Observability & Trace Auditing -> Route through Sarrera SSO & RBAC
     handle /admin/audit* {
-        redir https://audit.{hostport}/ 302
+        redir * /auth/sso?portal=langfuse 302
     }
 
-    # MinIO S3 Object Storage Console -> Redirect to dedicated storage subdomain
+    # MinIO S3 Object Storage Console -> Route through Sarrera SSO & RBAC
     handle /admin/storage* {
-        redir https://storage.{hostport}/ 302
+        redir * /auth/sso?portal=minio 302
     }
 
-    # Ollama Local Compute Node -> Redirect to dedicated ollama subdomain
+    # Ollama Local Compute Node -> Route through Sarrera SSO & RBAC
     handle /admin/ollama* {
-        redir https://ollama.{hostport}/ 302
+        redir * /auth/sso?portal=ollama 302
     }
 
-    # Open WebUI (User Chat & Model Playground) -> Redirect to dedicated chat subdomain
+    # Open WebUI (User Chat & Model Playground) -> Route through Sarrera SSO & RBAC
     handle /chat* {
-        redir https://chat.{hostport}/ 302
+        redir * /auth/sso?portal=chat 302
     }
 
     # Static Asset Fallbacks for SPAs accessed via subpaths
@@ -129,79 +190,116 @@
 }
 
 # ==============================================================================
-# 2. DEDICATED SUBDOMAINS (Asset Isolation & Native SPA Routing)
+# 2. DEDICATED SUBDOMAINS (Asset Isolation, RBAC Perimeter & Native SSO)
 # Works automatically with *.localhost or corporate wildcard DNS
 # ==============================================================================
 
-# Chat Subdomain -> Open WebUI with Single Sign-On (SSO) Header Injection
+# Chat Subdomain -> Open WebUI with Single Sign-On (SSO) Header Injection & RBAC
+# Identity comes ONLY from the signed, HttpOnly Sarrera session validated by the
+# auth service, enforcing `allowed_portals` contains `chat`.
 chat.{$DOMAIN:localhost} {
     tls internal
 
-    @has_sso_cookie {
-        header Cookie *sarrera_user_email=*
+    handle /__sarrera_sso* {
+        reverse_proxy auth:8002
+    }
+    handle /auth/* {
+        reverse_proxy auth:8002
     }
 
-    handle @has_sso_cookie {
-        reverse_proxy open-webui:8080 {
-            header_up Host {host}
-            header_up X-Real-IP {remote_host}
-            header_up Upgrade {http.upgrade}
-            header_up Connection {http.connection}
-            header_up X-User-Email {http.request.cookie.sarrera_user_email}
-            header_up X-User-Name {http.request.cookie.sarrera_user_name}
-            header_up X-User-Role {http.request.cookie.sarrera_user_role}
+    # `route` enforces the written order: Caddy's default order would run
+    # forward_auth BEFORE request_header and strip the trusted headers again.
+    route {
+        # Never trust identity headers supplied by the client
+        request_header -X-User-Email
+        request_header -X-User-Name
+        request_header -X-User-Role
+        request_header -X-User-Groups
+
+        forward_auth auth:8002 {
+            uri /auth/verify?portal=chat&redirect=1
+            copy_headers X-User-Email X-User-Name X-User-Role X-User-Groups
         }
-    }
 
-    handle {
         reverse_proxy open-webui:8080 {
             header_up Host {host}
             header_up X-Real-IP {remote_host}
             header_up Upgrade {http.upgrade}
             header_up Connection {http.connection}
-            header_up X-User-Email "{$ADMIN_EMAIL:admin@sarrera.local}"
-            header_up X-User-Name "{$ADMIN_NAME:Platform Administrator}"
-            header_up X-User-Role "admin"
         }
     }
 }
 
-# Gateway Subdomain -> LiteLLM Proxy & Admin UI
+# Gateway Subdomain -> LiteLLM Proxy & Admin UI (Protected by Sarrera RBAC + SSO)
 gateway.{$DOMAIN:localhost} {
     tls internal
-    reverse_proxy litellm:4000 {
-        header_up Host {host}
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
+
+    handle /__sarrera_sso* {
+        reverse_proxy auth:8002
+    }
+    handle /auth/* {
+        reverse_proxy auth:8002
+    }
+
+    route {
+        forward_auth auth:8002 {
+            uri /auth/verify?portal=litellm&redirect=1
+            copy_headers X-User-Email X-User-Name X-User-Role X-User-Groups
+        }
+
+        reverse_proxy litellm:4000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
     }
 }
 
-# Audit Subdomain -> Langfuse Observability & Tracing Suite
+# Audit Subdomain -> Langfuse Observability & Tracing Suite (Protected by Sarrera RBAC + SSO)
 audit.{$DOMAIN:localhost} {
     tls internal
 
-    # Single Sign-On (SSO) Bridge using Sarrera Administrator credentials
-    handle /sso* {
-        root * /var/www/assets
-        rewrite * /sso-langfuse.html
-        file_server
+    handle /__sarrera_sso* {
+        reverse_proxy auth:8002
+    }
+    handle /auth/* {
+        reverse_proxy auth:8002
     }
 
-    reverse_proxy langfuse:3000 {
-        header_up Host {host}
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
-        header_up X-Forwarded-Host {host}
-        header_up Upgrade {http.upgrade}
-        header_up Connection {http.connection}
+    route {
+        forward_auth auth:8002 {
+            uri /auth/verify?portal=langfuse&redirect=1
+            copy_headers X-User-Email X-User-Name X-User-Role X-User-Groups
+        }
+
+        reverse_proxy langfuse:3000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
+            header_up Upgrade {http.upgrade}
+            header_up Connection {http.connection}
+        }
     }
 }
 
-# Ollama Subdomain -> Local Inference Engine & Model Inspector
+# Ollama Subdomain -> Local Inference Engine & Model Inspector (Protected by Sarrera RBAC + SSO)
 ollama.{$DOMAIN:localhost} {
     tls internal
+
+    handle /__sarrera_sso* {
+        reverse_proxy auth:8002
+    }
+    handle /auth/* {
+        reverse_proxy auth:8002
+    }
+
+    # Sarrera RBAC session required (`portal=ollama`).
+    forward_auth auth:8002 {
+        uri /auth/verify?portal=ollama&redirect=1
+    }
 
     # Model Inspector Web Interface for browsers
     @is_browser {
@@ -216,7 +314,7 @@ ollama.{$DOMAIN:localhost} {
 
     # Direct API & Inference Proxy
     handle {
-        reverse_proxy ollama-local:11434 {
+        reverse_proxy {$OLLAMA_UPSTREAM:192.168.252.47:11434} {
             header_up Host {host}
             header_up X-Real-IP {remote_host}
             header_up X-Forwarded-For {remote_host}
@@ -225,16 +323,31 @@ ollama.{$DOMAIN:localhost} {
     }
 }
 
-# Storage Subdomain -> MinIO S3 Console
+# Storage Subdomain -> MinIO S3 Console (Protected by Sarrera RBAC + SSO)
 storage.{$DOMAIN:localhost} {
     tls internal
-    reverse_proxy minio:9001 {
-        header_up Host {host}
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
-        header_up Upgrade {http.upgrade}
-        header_up Connection {http.connection}
+
+    handle /__sarrera_sso* {
+        reverse_proxy auth:8002
+    }
+    handle /auth/* {
+        reverse_proxy auth:8002
+    }
+
+    route {
+        forward_auth auth:8002 {
+            uri /auth/verify?portal=minio&redirect=1
+            copy_headers X-User-Email X-User-Name X-User-Role X-User-Groups
+        }
+
+        reverse_proxy minio:9001 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            header_up Upgrade {http.upgrade}
+            header_up Connection {http.connection}
+        }
     }
 }
 
@@ -245,9 +358,26 @@ docs.{$DOMAIN:localhost} {
     file_server
 }
 
-# Prometheus Subdomain -> Metrics & Telemetry Console
+# Prometheus Subdomain -> Metrics & Telemetry Console (Protected by Sarrera RBAC + SSO)
 prometheus.{$DOMAIN:localhost} {
     tls internal
+
+    handle /__sarrera_sso* {
+        reverse_proxy auth:8002
+    }
+    handle /auth/* {
+        reverse_proxy auth:8002
+    }
+
+    # Lifecycle/management endpoints (/-/quit, /-/reload) are never exposed
+    @prom_lifecycle path /-/*
+    respond @prom_lifecycle 403
+
+    # Sarrera RBAC session required (`portal=prometheus`)
+    forward_auth auth:8002 {
+        uri /auth/verify?portal=prometheus&redirect=1
+    }
+
     reverse_proxy prometheus:9090 {
         header_up Host {host}
         header_up X-Real-IP {remote_host}

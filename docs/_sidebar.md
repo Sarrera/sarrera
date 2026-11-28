@@ -19,6 +19,8 @@
   * [Key Management](governance-rbac/key-management.md)
   * [LiteLLM Dashboard](governance-rbac/litellm-dashboard.md)
   * [Multi-Factor Auth (MFA)](governance-rbac/mfa.md)
+  * [Guardrails & Prompt DLP](governance-rbac/guardrails-dlp.md)
+  * [EU Security & Compliance (NIS2/DORA/ENS)](governance-rbac/eu-security-compliance.md)
 
 * **Observability & Auditing**
   * [Langfuse Setup](observability/langfuse.md)

@@ -52,6 +52,25 @@ API_CONSTANTS="${FRONTEND_DIR}/lib/core/constants/api_constants.dart"
 PUBSPEC="${FRONTEND_DIR}/pubspec.yaml"
 [ -f "${PUBSPEC}" ] && sed -i '' -E "s/^version: [0-9]+\.[0-9]+\.[0-9]+\+[0-9]+/version: ${CLEAN_VERSION}+1/" "${PUBSPEC}" && echo "  ✓ pubspec.yaml → ${CLEAN_VERSION}+1"
 
+for df in "${REPO_DIR}/Dockerfile" "${REPO_DIR}/services/auth/Dockerfile" "${REPO_DIR}/services/discovery/Dockerfile"; do
+  if [ -f "$df" ]; then
+    sed -i '' -E "s/org\.opencontainers\.image\.version=\"[^\"]+\"/org.opencontainers.image.version=\"${CLEAN_VERSION}\"/" "$df"
+    echo "  ✓ ${df#${REPO_DIR}/} → ${CLEAN_VERSION}"
+  fi
+done
+
+COMPOSE_FILE="${REPO_DIR}/docker-compose.yml"
+if [ -f "${COMPOSE_FILE}" ]; then
+  sed -i '' -E "s|(cloudresources/sarrera-[a-z-]+:)[0-9]+\.[0-9]+\.[0-9]+|\1${CLEAN_VERSION}|g" "${COMPOSE_FILE}"
+  echo "  ✓ docker-compose.yml → ${CLEAN_VERSION}"
+fi
+
+MULTIPASS_SCRIPT="${REPO_DIR}/scripts/deploy-multipass.sh"
+if [ -f "${MULTIPASS_SCRIPT}" ]; then
+  sed -i '' -E "s/VERSION=\"\\\$\{VERSION:-[0-9]+\.[0-9]+\.[0-9]+\}\"/VERSION=\"\${VERSION:-${CLEAN_VERSION}}\"/" "${MULTIPASS_SCRIPT}"
+  echo "  ✓ scripts/deploy-multipass.sh → ${CLEAN_VERSION}"
+fi
+
 # 2 & 3. Navbar and index.html version selector (python for reliable multi-line edits)
 echo "📑 [2-3/5] Updating _navbar.md and index.html version selector..."
 python3 - "${DOCS_DIR}" "${TAG_VERSION}" <<'PY'

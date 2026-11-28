@@ -1,0 +1,14 @@
+.git
+.github
+.agents
+.antigravity
+.claude
+frontend
+deploy
+scripts
+services
+spec
+articles
+.env
+.DS_Store
+skills-lock.json

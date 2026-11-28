@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../users/domain/user_model.dart';
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;
 
@@ -105,6 +106,11 @@ class DashboardView extends ConsumerWidget {
                             label: const Text('Manage Tiers & Quotas'),
                           ),
                           OutlinedButton.icon(
+                            onPressed: () => context.go('/capacity'),
+                            icon: const Icon(Icons.speed, size: 16),
+                            label: const Text('Capacity & Queues (QoS)'),
+                          ),
+                          OutlinedButton.icon(
                             onPressed: () => context.go('/telemetry'),
                             icon: const Icon(Icons.insights, size: 16),
                             label: const Text('View Telemetry'),
@@ -127,7 +133,9 @@ class DashboardView extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 24),
+          const _LiveCapacityOverviewBanner(),
+          const SizedBox(height: 24),
           // KPI Metric Row
           LayoutBuilder(
             builder: (context, constraints) {
@@ -138,10 +146,10 @@ class DashboardView extends ConsumerWidget {
                 runSpacing: 16,
                 children: [
                   _SummaryCard(
-                    title: 'TOTAL MONTHLY SPEND',
-                    value: '${summary.totalSpend.toStringAsFixed(2)} €',
-                    caption: 'Budget Pool: ${summary.totalAllocatedBudget.toStringAsFixed(0)} €',
-                    icon: Icons.account_balance_wallet_outlined,
+                    title: 'MONTHLY TOKEN CONSUMPTION',
+                    value: UserModel.formatTokens(summary.totalUsedTokens),
+                    caption: 'Token Pool: ${UserModel.formatTokens(summary.totalAllocatedTokens)}',
+                    icon: Icons.token_outlined,
                     color: AppTheme.primary,
                     width: cardWidth,
                   ),
@@ -367,3 +375,121 @@ class _ServiceCard extends StatelessWidget {
     );
   }
 }
+
+class _LiveCapacityOverviewBanner extends ConsumerWidget {
+  const _LiveCapacityOverviewBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final qosAsync = ref.watch(qosStatusProvider);
+
+    return qosAsync.when(
+      loading: () => const SizedBox.shrink(),
+      error: (_, __) => const SizedBox.shrink(),
+      data: (data) {
+        if (data.isEmpty) return const SizedBox.shrink();
+        final cluster = (data['cluster'] as Map?)?.cast<String, dynamic>() ?? {};
+        final cfg = (data['config'] as Map?)?.cast<String, dynamic>() ?? {};
+        final totalSlots = (cluster['total_capacity_slots'] as num?)?.toInt() ?? 4;
+        final activeSlots = (cluster['total_active_slots'] as num?)?.toInt() ?? 0;
+        final freeSlots = (cluster['free_capacity_slots'] as num?)?.toInt() ?? 0;
+        final globalUtil = (cluster['global_utilization_percent'] as num?)?.toDouble() ?? 0.0;
+        final totalQueued = (cluster['total_queued'] as num?)?.toInt() ?? 0;
+        final activeMode = cfg['active_mode']?.toString() ?? 'queue_notify';
+
+        final Color barColor = globalUtil >= 95.0
+            ? AppTheme.error
+            : (globalUtil >= 70.0 ? AppTheme.warning : AppTheme.success);
+
+        return Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: AppTheme.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: barColor.withValues(alpha: 0.45)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 16,
+                runSpacing: 12,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.speed, color: barColor, size: 22),
+                      const SizedBox(width: 10),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'CAPACIDAD MÁXIMA Y ESTADO DE USO EN TIEMPO REAL',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.textSecondary,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '$activeSlots / $totalSlots slots en uso (${globalUtil.toStringAsFixed(0)}%) · $freeSlots máquinas/slots libres · $totalQueued en cola de espera',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 10,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primary.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'Política QoS: ${activeMode.toUpperCase()}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.primaryLight,
+                          ),
+                        ),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: () => context.go('/capacity'),
+                        icon: const Icon(Icons.tune, size: 15),
+                        label: const Text('Abrir Monitor de Capacidad y Colas'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: (globalUtil / 100.0).clamp(0.0, 1.0),
+                  minHeight: 8,
+                  backgroundColor: AppTheme.background,
+                  valueColor: AlwaysStoppedAnimation<Color>(barColor),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+

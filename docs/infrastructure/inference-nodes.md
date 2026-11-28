@@ -158,6 +158,26 @@ Live **CPU / RAM / disk / GPU** gauges are shown per node once the telemetry age
 
 ---
 
+## 4.2 Host & Ollama Model Inventory Manager & Access Matrix
+
+> [!NOTE]
+> **Available since v1.5.0.**
+
+The **Compute Nodes** section is organized into three dedicated management tabs connecting physical machines, installed Ollama weights, LiteLLM routes, and per-user/per-group access permissions:
+
+1. **Tab 1 — Hosts / Machines & Installed Models (`/discovery/hosts`)**:
+   - Inspects every physical or virtual host in the cluster (`sarrera-node-1`, `sarrera-node-2`, `sarrera-node-3`, and custom registered servers) by probing Ollama `/api/version`, `/api/tags` (on-disk models with size, family, parameter count, and quantization), and `/api/ps` (models actively loaded in VRAM).
+   - **Remote Model Pull (`POST /discovery/hosts/pull`)**: Download and install any Ollama model tag directly onto a specific machine from the portal with background progress tracking.
+   - **Remote Model Delete (`POST /discovery/hosts/delete-model`)**: Remove unused model weights from a specific host's disk.
+   - **One-Click LiteLLM Route Assignment**: Publish any installed model on a specific host as a load-balanced LiteLLM alias (`basic-coder`, `premium-coder`, `premium-reasoning`, or custom alias) with configurable weight, RPM, and TPM.
+2. **Tab 2 — LiteLLM Routing & Load Balancing**:
+   - Full table of active LiteLLM `/model/info` routes with latency, drain/restore traffic controls, and dynamic route registration.
+3. **Tab 3 — User & Group RBAC Access Matrix (Portals, Models & Nodes)** *(expanded in v1.6.0)*:
+   - Assigns granular `allowed_portals` (which web portals the user/group can open via SSO: `chat`, `langfuse`, `litellm`, `ollama`, `minio`, `prometheus`, `discovery`), `allowed_models` (which LiteLLM routes they can invoke), and `allowed_nodes` (which physical machines they can run inference on) per **Client Group** and per **User**.
+   - Also configurable directly inside the **Users & Groups** configuration dialogs (`Configurar Usuario` and `Configurar Grupo`) via one-by-one `FilterChip` checkboxes.
+
+---
+
 ## 5. How Developers Select Models in VS Code
 
 Developers have two integration paths depending on whether governance is required:

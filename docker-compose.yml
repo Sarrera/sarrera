@@ -2,6 +2,11 @@ networks:
   ai-backend:
     driver: bridge
 
+configs:
+  # Secret for Prometheus -> LiteLLM /metrics scraping, rendered from .env
+  litellm_master_key:
+    content: ${LITELLM_MASTER_KEY:-sk-master-platform-key-change-me}
+
 volumes:
   pg_data:
   minio_data:
@@ -10,22 +15,26 @@ volumes:
   caddy_config:
   ollama_data:
   prometheus_data:
+  auth_data:
+  discovery_data:
 
 services:
   # ============================================================================
-  # REVERSE PROXY & TLS TERMINATION (Caddy)
+  # REVERSE PROXY & TLS TERMINATION (Caddy + Sarrera Portal)
   # ============================================================================
   caddy:
-    image: caddy:2-alpine
+    image: cloudresources/sarrera-portal:1.9.0
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: ai-caddy
     restart: unless-stopped
     ports:
       - "80:80"
       - "443:443"
     environment:
-      - DOMAIN=${DOMAIN:-localhost}
-      - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@sarrera.local}
-      - ADMIN_NAME=${ADMIN_NAME:-Platform Administrator}
+      - DOMAIN=${DOMAIN:-sarrera.local}
+      - OLLAMA_UPSTREAM=${OLLAMA_UPSTREAM:-192.168.252.47:11434}
     volumes:
       - ./config/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./config/portal:/var/www/portal:ro
@@ -34,10 +43,51 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
+      - auth
       - litellm
       - open-webui
       - langfuse
       - minio
+    networks:
+      - ai-backend
+
+  # ============================================================================
+  # SESSION / SSO / MFA / LDAP & LANGFUSE CONSUMPTION SERVICE (Sarrera Auth)
+  # Issues signed HttpOnly session cookies after validating credentials against
+  # LiteLLM or AD/LDAP, verifies TOTP server-side, and aggregates Langfuse tokens.
+  # ============================================================================
+  auth:
+    image: cloudresources/sarrera-auth:1.9.0
+    build:
+      context: ./services/auth
+      dockerfile: Dockerfile
+    container_name: ai-auth
+    restart: unless-stopped
+    environment:
+      - LITELLM_HOST=http://litellm:4000
+      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-sk-master-platform-key-change-me}
+      - LANGFUSE_HOST=http://langfuse:3000
+      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-pk-lf-setup-key}
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-sk-lf-setup-key}
+      - SESSION_SECRET=${SESSION_SECRET:?Set SESSION_SECRET in .env (openssl rand -hex 32)}
+      - SESSION_TTL_SECONDS=${SESSION_TTL_SECONDS:-28800}
+      - COOKIE_DOMAIN=${DOMAIN:-sarrera.local}
+      - PORTAL_LOGIN_URL=https://${DOMAIN:-sarrera.local}/#/login
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@sarrera.local}
+      - ADMIN_NAME=${ADMIN_NAME:-Platform Administrator}
+      - ADMIN_TOTP_SECRET=${ADMIN_TOTP_SECRET:-}
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-minio_admin}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-minio_password}
+      - LANGFUSE_INIT_USER_EMAIL=${LANGFUSE_INIT_USER_EMAIL:-admin@sarrera.local}
+      - LANGFUSE_INIT_USER_PASSWORD=${LANGFUSE_INIT_USER_PASSWORD:-SarreraAdmin2026!}
+      - AUTH_DATA_FILE=/data/sarrera_auth_config.json
+      - PORT=8002
+    volumes:
+      - auth_data:/data
+    depends_on:
+      - litellm
     networks:
       - ai-backend
 
@@ -93,11 +143,20 @@ services:
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-platform_admin}:${POSTGRES_PASSWORD:-DBMasterPass2026}@postgres:5432/langfuse
       - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:-super_secret_salt_32_characters_long_min}
-      - NEXTAUTH_URL=https://audit.${DOMAIN:-localhost}
+      - NEXTAUTH_URL=https://audit.${DOMAIN:-sarrera.local}
       - AUTH_TRUST_HOST=true
       - NEXTAUTH_URL_INTERNAL=http://localhost:3000
       - SALT=${SALT:-local_salt_for_keys}
       - TELEMETRY_ENABLED=${TELEMETRY_ENABLED:-false}
+      - LANGFUSE_INIT_ORG_ID=sarrera-org
+      - LANGFUSE_INIT_ORG_NAME=Sarrera Platform
+      - LANGFUSE_INIT_PROJECT_ID=sarrera-project
+      - LANGFUSE_INIT_PROJECT_NAME=Sarrera Inference Audit
+      - LANGFUSE_INIT_PROJECT_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-pk-lf-setup-key}
+      - LANGFUSE_INIT_PROJECT_SECRET_KEY=${LANGFUSE_SECRET_KEY:-sk-lf-setup-key}
+      - LANGFUSE_INIT_USER_EMAIL=${LANGFUSE_INIT_USER_EMAIL:-admin@sarrera.local}
+      - LANGFUSE_INIT_USER_NAME=${ADMIN_NAME:-Platform Administrator}
+      - LANGFUSE_INIT_USER_PASSWORD=${LANGFUSE_INIT_USER_PASSWORD:-SarreraAdmin2026!}
       - LANGFUSE_S3_EVENT_UPLOAD_BUCKET=langfuse-events
       - LANGFUSE_S3_EVENT_UPLOAD_REGION=auto
       - LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minio_admin}
@@ -122,7 +181,7 @@ services:
     ports:
       - "127.0.0.1:4000:4000"
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-platform_admin}:${POSTGRES_PASSWORD:-DBMasterPass2026_ChangeMe}@postgres:5432/litellm
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-platform_admin}:${POSTGRES_PASSWORD:-DBMasterPass2026}@postgres:5432/litellm
       - STORE_MODEL_IN_DB=${STORE_MODEL_IN_DB:-True}
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-sk-master-platform-key-change-me}
       - UI_USERNAME=${ADMIN_USERNAME:-admin}
@@ -130,9 +189,9 @@ services:
       - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-pk-lf-setup-key}
       - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-sk-lf-setup-key}
       - LANGFUSE_HOST=http://langfuse:3000
-      - GPU_PREMIUM_HOST=${GPU_PREMIUM_HOST:-http://gpu-premium-node:11434}
-      - GPU_ENTRY_HOST=${GPU_ENTRY_HOST:-http://gpu-entry-node:11434}
-      - CPU_CLUSTER_HOST=${CPU_CLUSTER_HOST:-http://cpu-cluster-node:11434}
+      - GPU_PREMIUM_HOST=${GPU_PREMIUM_HOST:-http://192.168.252.47:11434}
+      - GPU_ENTRY_HOST=${GPU_ENTRY_HOST:-http://192.168.252.47:11434}
+      - CPU_CLUSTER_HOST=${CPU_CLUSTER_HOST:-http://192.168.252.50:11434}
     volumes:
       - ./config/litellm-config.yaml:/app/config.yaml:ro
     command: ["--config", "/app/config.yaml", "--port", "4000"]
@@ -152,9 +211,9 @@ services:
     container_name: ai-webui
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:18080:8080"
     environment:
-      - OPENAI_API_BASE_URL=http://litellm:4000/v1
+      - OPENAI_API_BASE_URL=http://discovery:8001/v1
       - OPENAI_API_KEY=${LITELLM_MASTER_KEY:-sk-master-platform-key-change-me}
       - WEBUI_SECRET_KEY=${OPENWEBUI_SECRET_KEY:-openwebui_secret_change_me}
       - WEBUI_ADMIN_EMAIL=${ADMIN_EMAIL:-admin@sarrera.local}
@@ -174,16 +233,19 @@ services:
       - openwebui_data:/app/backend/data
     depends_on:
       - litellm
+      - discovery
     networks:
       - ai-backend
 
   # ============================================================================
-  # LOCAL INFERENCE NODE (Ollama)
-  # Provides local compute backend and network aliases for compute nodes
+  # LOCAL INFERENCE NODE (Ollama - Optional Single-Host Fallback Profile)
+  # Dedicated compute nodes run on sarrera-node-2 and sarrera-node-3.
   # ============================================================================
   ollama-local:
     image: ollama/ollama:latest
     container_name: ai-ollama-local
+    profiles:
+      - local-ollama
     restart: unless-stopped
     ports:
       - "127.0.0.1:11434:11434"
@@ -201,16 +263,24 @@ services:
   # Automatically queries LiteLLM and dynamically provides compute node targets
   # ============================================================================
   discovery:
-    image: python:3.12-alpine
+    image: cloudresources/sarrera-discovery:1.9.0
+    build:
+      context: ./services/discovery
+      dockerfile: Dockerfile
     container_name: ai-discovery
     restart: unless-stopped
-    command: ["python", "/app/app.py"]
-    volumes:
-      - ./services/discovery/app.py:/app/app.py:ro
     environment:
       - LITELLM_HOST=http://litellm:4000
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-sk-master-platform-key-change-me}
+      - AUTH_HOST=http://auth:8002
+      - GUARDRAILS_CONFIG_FILE=/data/sarrera_guardrails_config.json
+      - MANAGER_HOST=${MANAGER_HOST:-http://192.168.252.46:9100}
+      - GPU_PREMIUM_HOST=${GPU_PREMIUM_HOST:-http://192.168.252.47:11434}
+      - GPU_ENTRY_HOST=${GPU_ENTRY_HOST:-http://192.168.252.47:11434}
+      - CPU_CLUSTER_HOST=${CPU_CLUSTER_HOST:-http://192.168.252.50:11434}
       - PORT=8001
+    volumes:
+      - discovery_data:/data
     depends_on:
       - litellm
     networks:
@@ -234,6 +304,10 @@ services:
     volumes:
       - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
+    configs:
+      - source: litellm_master_key
+        target: /etc/prometheus/litellm_master_key
+        mode: 0444
     ports:
       - "127.0.0.1:9090:9090"
     depends_on:

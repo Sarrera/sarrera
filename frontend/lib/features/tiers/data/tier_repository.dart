@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
+import '../../users/domain/user_model.dart';
 import '../domain/tier_model.dart';
 
 class TierRepository {
@@ -23,18 +24,24 @@ class TierRepository {
 
   Future<bool> updateTierQuota({
     required String teamId,
-    required double maxBudget,
+    required int tokenQuota,
     required int rpmLimit,
     required int tpmLimit,
     required List<String> models,
+    Map<String, dynamic>? existingMetadata,
   }) async {
     try {
+      final maxBudgetUnits = tokenQuota / UserModel.tokensPerBudgetUnit;
+      final meta = Map<String, dynamic>.from(existingMetadata ?? {});
+      meta['token_quota'] = tokenQuota;
+
       final payload = {
         'team_id': teamId,
-        'max_budget': maxBudget,
+        'max_budget': maxBudgetUnits,
         'rpm_limit': rpmLimit,
         'tpm_limit': tpmLimit,
         'models': models,
+        'metadata': meta,
       };
 
       final response = await _client.dio.post(

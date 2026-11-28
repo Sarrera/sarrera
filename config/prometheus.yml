@@ -6,7 +6,11 @@ scrape_configs:
   # LiteLLM AI Gateway Telemetry (Static internal service)
   - job_name: "litellm"
     metrics_path: "/metrics/"
-    bearer_token: "sk-master-platform-key-change-me"
+    # Key injected from .env (LITELLM_MASTER_KEY) via a Docker Compose config;
+    # never hardcode secrets in this file.
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/litellm_master_key
     static_configs:
       - targets: ["litellm:4000"]
         labels:

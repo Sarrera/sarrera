@@ -5,7 +5,7 @@ description: Enforces Semantic Versioning (SemVer) and manages multi-version doc
 
 # Semantic Versioning (SemVer) & Versioned Documentation Governance
 
-> **Skill version: v1.1.0** — see [Skill Changelog](#5-skill-changelog).
+> **Skill version: v1.2.0** — see [Skill Changelog](#5-skill-changelog).
 
 This skill establishes the standard operational procedure for **Semantic Versioning (SemVer 2.0.0)** and **Versioned Documentation Management** across Sarrera, Antigravity skills, client SDKs, and platform documentation.
 
@@ -146,6 +146,9 @@ Skills are versioned independently of the platform:
 ---
 
 ## 5. Skill Changelog
+
+### v1.2.0 — 2026-10-13
+- **MINOR**: `bump-version.sh` now automatically synchronizes OCI image version labels across `Dockerfile`, `services/auth/Dockerfile`, and `services/discovery/Dockerfile`, image tags in `docker-compose.yml`, and default `VERSION` in `scripts/deploy-multipass.sh`.
 
 ### v1.1.0 — 2026-10-05
 - **MINOR**: Mandatory Step 0 "Document the change" with page mapping table and version markers (`Available since vX.Y.Z`).

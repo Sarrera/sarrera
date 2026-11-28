@@ -26,6 +26,19 @@ if [ "$PUBLISH_STATUS" = "--status" ]; then
   PUBLISH_STATUS="${2:-draft}"
 fi
 
+case "$PUBLISH_STATUS" in
+  draft|public|unlisted) ;;
+  *) echo "❌ Error: invalid status '${PUBLISH_STATUS}' (use draft|public|unlisted)"; exit 1 ;;
+esac
+
+# Read a dotted field from a JSON document on stdin (no shell interpolation into code)
+json_field() {
+  python3 -c 'import json,sys
+v=json.load(sys.stdin)
+for k in sys.argv[1].split("."): v=v[k]
+print(v)' "$1"
+}
+
 echo "=========================================================="
 echo " Sarrera - Medium Publisher"
 echo " Target Status: ${PUBLISH_STATUS}"
@@ -65,30 +78,31 @@ if [ "$HTTP_CODE" -ne 200 ]; then
   exit 1
 fi
 
-USER_ID=$(python3 -c "import sys, json; print(json.loads('''$USER_BODY''')['data']['id'])")
-USERNAME=$(python3 -c "import sys, json; print(json.loads('''$USER_BODY''')['data']['username'])")
-USER_NAME=$(python3 -c "import sys, json; print(json.loads('''$USER_BODY''')['data']['name'])")
+USER_ID=$(printf '%s' "$USER_BODY" | json_field data.id)
+USERNAME=$(printf '%s' "$USER_BODY" | json_field data.username)
+USER_NAME=$(printf '%s' "$USER_BODY" | json_field data.name)
 
 echo "✅ Authenticated as: ${USER_NAME} (@${USERNAME}) [ID: ${USER_ID}]"
 
 echo "📄 [2/3] Preparing article content..."
 TITLE="Building Sarrera: Self-Hosted Enterprise AI Inference Gateway with RBAC, Token Quotas & Telemetry"
 
-# Prepare JSON payload safely via Python
+# Prepare JSON payload safely via Python (values passed as env vars, not code)
 PAYLOAD_FILE=$(mktemp)
-python3 - <<EOF > "$PAYLOAD_FILE"
-import json
+trap 'rm -f "$PAYLOAD_FILE"' EXIT
+ARTICLE_FILE="$ARTICLE_FILE" TITLE="$TITLE" PUBLISH_STATUS="$PUBLISH_STATUS" python3 - <<'EOF' > "$PAYLOAD_FILE"
+import json, os
 
-with open("$ARTICLE_FILE", "r", encoding="utf-8") as f:
+with open(os.environ["ARTICLE_FILE"], "r", encoding="utf-8") as f:
     content = f.read()
 
 payload = {
-    "title": "$TITLE",
+    "title": os.environ["TITLE"],
     "contentFormat": "markdown",
     "content": content,
     "tags": ["Artificial Intelligence", "DevOps", "Docker", "Open Source", "Software Engineering"],
     "canonicalUrl": "https://github.com/Sarrera/sarrera",
-    "publishStatus": "$PUBLISH_STATUS"
+    "publishStatus": os.environ["PUBLISH_STATUS"],
 }
 
 print(json.dumps(payload))
@@ -107,7 +121,7 @@ POST_CODE=$(echo "$POST_RESP" | tail -n 1)
 POST_BODY=$(echo "$POST_RESP" | sed '$d')
 
 if [ "$POST_CODE" -eq 201 ]; then
-  POST_URL=$(python3 -c "import sys, json; print(json.loads('''$POST_BODY''')['data']['url'])")
+  POST_URL=$(printf '%s' "$POST_BODY" | json_field data.url)
   echo ""
   echo "=========================================================="
   echo "🎉 Success! Story created on Medium."

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../users/domain/user_model.dart';
 import '../domain/tier_model.dart';
 import '../../auth/presentation/login_dialog.dart';
 
@@ -25,7 +27,7 @@ class TiersView extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Subscription Tiers & Quota Governance',
+                    'Subscription Tiers & Token Quota Governance',
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                           color: AppTheme.textPrimary,
@@ -33,15 +35,25 @@ class TiersView extends ConsumerWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Configure token quotas, model access whitelists, and monthly budget limits per engineering tier.',
+                    'Configure monthly token quotas, model access whitelists, and rate limits (RPM/TPM) per engineering tier.',
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                 ],
               ),
-              ElevatedButton.icon(
-                onPressed: () => ref.read(tiersProvider.notifier).refresh(),
-                icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('Refresh Tiers'),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => context.go('/capacity'),
+                    icon: const Icon(Icons.speed, size: 18),
+                    label: const Text('Capacidad, Colas y Prioridad QoS'),
+                  ),
+                  const SizedBox(width: 10),
+                  ElevatedButton.icon(
+                    onPressed: () => ref.read(tiersProvider.notifier).refresh(),
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Refresh Tiers'),
+                  ),
+                ],
               ),
             ],
           ),
@@ -86,7 +98,9 @@ class TiersView extends ConsumerWidget {
               ),
             ),
             data: (tiers) {
-              if (tiers.isEmpty) {
+              final systemTiers = tiers.where((t) => t.teamId.startsWith('tier-')).toList();
+              final displayList = systemTiers.isNotEmpty ? systemTiers : tiers;
+              if (displayList.isEmpty) {
                 return const Center(child: Text('No tiers provisioned yet.'));
               }
 
@@ -96,7 +110,7 @@ class TiersView extends ConsumerWidget {
                   return Wrap(
                     spacing: 24,
                     runSpacing: 24,
-                    children: tiers.map((tier) {
+                    children: displayList.map((tier) {
                       final cardWidth = isWide ? (constraints.maxWidth - 48) / 3 : constraints.maxWidth;
                       return SizedBox(
                         width: cardWidth,
@@ -109,7 +123,6 @@ class TiersView extends ConsumerWidget {
             },
           ),
           const SizedBox(height: 36),
-          // Policy Notice
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -121,17 +134,17 @@ class TiersView extends ConsumerWidget {
               children: [
                 const Icon(Icons.shield_outlined, color: AppTheme.primary, size: 24),
                 const SizedBox(width: 16),
-                Expanded(
+                const Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
+                    children: [
                       Text(
-                        'Sub-Millisecond Policy Enforcement Active',
+                        'Sub-Millisecond Policy & Token Enforcement Active',
                         style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'When an IDE client queries a model outside their assigned tier whitelist, LiteLLM rejects the call with HTTP 403 Forbidden in <10ms without routing to GPU clusters.',
+                        'When an IDE client queries a model outside their assigned tier whitelist or exceeds their allocated Token Quota, LiteLLM rejects the call in <10ms without routing to GPU clusters.',
                         style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
                       ),
                     ],
@@ -220,13 +233,13 @@ class _TierCard extends ConsumerWidget {
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
-            // Spend & Budget
+            // Token Usage & Quota
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Monthly Spend', style: TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
+                const Text('Monthly Token Usage', style: TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
                 Text(
-                  '${tier.spend.toStringAsFixed(2)} € / ${tier.maxBudget != null ? "${tier.maxBudget!.toStringAsFixed(2)} €" : "∞"}',
+                  '${UserModel.formatTokens(tier.usedTokens, includeSuffix: false)} / ${UserModel.formatTokens(tier.tokenQuota)}',
                   style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                 ),
               ],
@@ -244,7 +257,6 @@ class _TierCard extends ConsumerWidget {
               minHeight: 6,
             ),
             const SizedBox(height: 20),
-            // Limits Grid
             Row(
               children: [
                 Expanded(
@@ -276,7 +288,7 @@ class _TierCard extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Token Limit', style: TextStyle(color: AppTheme.textMuted, fontSize: 11)),
+                        const Text('Throughput Limit', style: TextStyle(color: AppTheme.textMuted, fontSize: 11)),
                         const SizedBox(height: 4),
                         Text(
                           '${((tier.tpmLimit ?? 30000) / 1000).round()}k TPM',
@@ -332,22 +344,18 @@ class _TierCard extends ConsumerWidget {
                     LoginDialog.show(context);
                     return;
                   }
-                  _showEditQuotaDialog(context, ref, tier);
+                  showDialog(
+                    context: context,
+                    builder: (_) => _EditTierQuotaDialog(tier: tier),
+                  );
                 },
                 icon: const Icon(Icons.tune, size: 16),
-                label: const Text('Adjust Quotas & Models'),
+                label: const Text('Adjust Token Quotas & Models'),
               ),
             ),
           ],
         ),
       ),
-    );
-  }
-
-  void _showEditQuotaDialog(BuildContext context, WidgetRef ref, TierModel tier) {
-    showDialog(
-      context: context,
-      builder: (_) => _EditTierQuotaDialog(tier: tier),
     );
   }
 }
@@ -362,7 +370,7 @@ class _EditTierQuotaDialog extends ConsumerStatefulWidget {
 }
 
 class _EditTierQuotaDialogState extends ConsumerState<_EditTierQuotaDialog> {
-  late double _budget;
+  late double _tokensMillions;
   late double _rpm;
   late double _tpmThousands;
   late List<String> _selectedModels;
@@ -377,9 +385,9 @@ class _EditTierQuotaDialogState extends ConsumerState<_EditTierQuotaDialog> {
   @override
   void initState() {
     super.initState();
-    _budget = widget.tier.maxBudget ?? 50.0;
-    _rpm = (widget.tier.rpmLimit ?? 60).toDouble();
-    _tpmThousands = ((widget.tier.tpmLimit ?? 30000) / 1000).toDouble();
+    _tokensMillions = (widget.tier.tokenQuota / 1000000.0).clamp(0.5, 100.0);
+    _rpm = (widget.tier.rpmLimit ?? 60).toDouble().clamp(10.0, 300.0);
+    _tpmThousands = ((widget.tier.tpmLimit ?? 30000) / 1000).toDouble().clamp(10.0, 300.0);
     _selectedModels = List.from(widget.tier.models);
   }
 
@@ -387,10 +395,11 @@ class _EditTierQuotaDialogState extends ConsumerState<_EditTierQuotaDialog> {
     setState(() => _isSaving = true);
     final success = await ref.read(tiersProvider.notifier).updateTier(
           teamId: widget.tier.teamId,
-          maxBudget: _budget,
+          tokenQuota: (_tokensMillions * 1000000).round(),
           rpmLimit: _rpm.round(),
           tpmLimit: (_tpmThousands * 1000).round(),
           models: _selectedModels,
+          existingMetadata: widget.tier.metadata,
         );
 
     if (mounted) {
@@ -399,14 +408,14 @@ class _EditTierQuotaDialogState extends ConsumerState<_EditTierQuotaDialog> {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('✅ Quotas updated for ${widget.tier.teamAlias}'),
+            content: Text('Token quotas updated for ${widget.tier.teamAlias}'),
             backgroundColor: AppTheme.success,
           ),
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('❌ Failed to update tier quota in LiteLLM'),
+            content: Text('Failed to update tier token quota in LiteLLM'),
             backgroundColor: AppTheme.error,
           ),
         );
@@ -436,11 +445,11 @@ class _EditTierQuotaDialogState extends ConsumerState<_EditTierQuotaDialog> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Tune Tier Quotas: ${widget.tier.teamId}',
+                      'Tune Tier Token Quotas: ${widget.tier.teamId}',
                       style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 2),
-                    Text('Adjust limits for all users bound to this tier',
+                    Text('Adjust monthly token limits for this tier',
                         style: Theme.of(context).textTheme.bodySmall),
                   ],
                 ),
@@ -451,25 +460,23 @@ class _EditTierQuotaDialogState extends ConsumerState<_EditTierQuotaDialog> {
               ],
             ),
             const SizedBox(height: 24),
-            // Monthly Budget Slider
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Monthly Budget Cap (EUR)', style: TextStyle(fontWeight: FontWeight.w600)),
-                Text('${_budget.round()} € / month',
+                const Text('Monthly Token Quota', style: TextStyle(fontWeight: FontWeight.w600)),
+                Text('${_tokensMillions.toStringAsFixed(1)}M tokens / month',
                     style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primary)),
               ],
             ),
             Slider(
-              value: _budget,
-              min: 5,
-              max: 500,
-              divisions: 99,
+              value: _tokensMillions,
+              min: 0.5,
+              max: 100.0,
+              divisions: 199,
               activeColor: AppTheme.primary,
-              onChanged: (val) => setState(() => _budget = val),
+              onChanged: (val) => setState(() => _tokensMillions = val),
             ),
             const SizedBox(height: 14),
-            // RPM Slider
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -487,11 +494,10 @@ class _EditTierQuotaDialogState extends ConsumerState<_EditTierQuotaDialog> {
               onChanged: (val) => setState(() => _rpm = val),
             ),
             const SizedBox(height: 14),
-            // TPM Slider
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Token Limit (TPM)', style: TextStyle(fontWeight: FontWeight.w600)),
+                const Text('Token Throughput Limit (TPM)', style: TextStyle(fontWeight: FontWeight.w600)),
                 Text('${_tpmThousands.round()}k Tokens/min',
                     style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.accent)),
               ],
@@ -545,7 +551,7 @@ class _EditTierQuotaDialogState extends ConsumerState<_EditTierQuotaDialog> {
                           height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                         )
-                      : const Text('Save & Apply Limits'),
+                      : const Text('Save & Apply Token Limits'),
                 ),
               ],
             ),

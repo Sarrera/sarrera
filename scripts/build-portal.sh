@@ -32,15 +32,26 @@ cp -R "${FRONTEND_DIR}/build/web/"* "${PORTAL_DIR}/"
 # Also ensure direct asset links resolve
 cp -R "${REPO_DIR}/assets/"* "${PORTAL_DIR}/assets/" 2>/dev/null || true
 
-# Disable Flutter's deprecated Service Worker to prevent browser stale cache issues
+# Disable Flutter's deprecated Service Worker & bust browser cache for main.dart.js
 if [ -f "${PORTAL_DIR}/flutter_bootstrap.js" ]; then
   python3 -c "
+import re, time
+ts = str(int(time.time()))
 with open('${PORTAL_DIR}/flutter_bootstrap.js', 'r') as f:
     c = f.read()
-import re
-c = re.sub(r'_flutter\.loader\.load\(\{[\s\S]*?\}\);', '_flutter.loader.load();', c)
+c = re.sub(r'_flutter\.loader\.load\(\{[\s\S]*?\}\s*\);', '_flutter.loader.load();', c)
+c = c.replace('\"mainJsPath\":\"main.dart.js\"', f'\"mainJsPath\":\"main.dart.js?v={ts}\"')
 with open('${PORTAL_DIR}/flutter_bootstrap.js', 'w') as f:
     f.write(c)
+"
+  python3 -c "
+import re, time
+ts = str(int(time.time()))
+with open('${PORTAL_DIR}/index.html', 'r') as f:
+    h = f.read()
+h = re.sub(r'flutter_bootstrap\.js(\?v=[0-9]+)?', f'flutter_bootstrap.js?v={ts}', h)
+with open('${PORTAL_DIR}/index.html', 'w') as f:
+    f.write(h)
 "
 fi
 

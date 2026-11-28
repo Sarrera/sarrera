@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'core/providers/app_providers.dart';
 import 'core/theme/app_theme.dart';
 import 'features/landing/presentation/landing_view.dart';
 import 'features/auth/presentation/login_screen.dart';
@@ -12,57 +13,104 @@ import 'features/users/presentation/users_view.dart';
 import 'features/telemetry/presentation/telemetry_view.dart';
 import 'features/nodes/presentation/nodes_view.dart';
 import 'features/certificates/presentation/certificates_view.dart';
+import 'features/capacity/presentation/capacity_view.dart';
+import 'features/guardrails/presentation/guardrails_view.dart';
 
-final _router = GoRouter(
-  initialLocation: '/',
-  routes: [
-    // 1. Public Landing Page & Quickstart Guide
-    GoRoute(
-      path: '/',
-      builder: (context, state) => const LandingView(),
-    ),
-    // 2. Clear Dedicated Authentication Screen (Developer & Admin)
-    GoRoute(
-      path: '/login',
-      builder: (context, state) => const LoginScreen(),
-    ),
-    // 3. Developer Personal Workspace (Personal Quotas & VS Code Continue config)
-    GoRoute(
-      path: '/my-portal',
-      builder: (context, state) => const DeveloperPortalView(),
-    ),
-    // 4. Cluster Administration Shell (Admin Master Control)
-    ShellRoute(
-      builder: (context, state, child) => AppShell(child: child),
-      routes: [
-        GoRoute(
-          path: '/admin',
-          builder: (context, state) => const DashboardView(),
-        ),
-        GoRoute(
-          path: '/tiers',
-          builder: (context, state) => const TiersView(),
-        ),
-        GoRoute(
-          path: '/users',
-          builder: (context, state) => const UsersView(),
-        ),
-        GoRoute(
-          path: '/telemetry',
-          builder: (context, state) => const TelemetryView(),
-        ),
-        GoRoute(
-          path: '/nodes',
-          builder: (context, state) => const NodesView(),
-        ),
-        GoRoute(
-          path: '/certificates',
-          builder: (context, state) => const CertificatesView(),
-        ),
-      ],
-    ),
-  ],
-);
+/// Routes that require an administrator session.
+const _adminRoutes = {
+  '/admin',
+  '/tiers',
+  '/users',
+  '/telemetry',
+  '/nodes',
+  '/capacity',
+  '/guardrails',
+  '/certificates',
+};
+
+/// Pure redirect policy (unit-testable): returns the target path or null to stay.
+String? authRedirect(AuthState auth, String location) {
+  if (_adminRoutes.contains(location) && !auth.isAdmin) {
+    return auth.isDeveloper ? '/my-portal' : '/login';
+  }
+  if (location == '/my-portal' && !auth.isDeveloper) {
+    return auth.isAdmin ? '/admin' : '/login';
+  }
+  return null;
+}
+
+final routerProvider = Provider<GoRouter>((ref) {
+  // Re-evaluate redirects only when authentication status or role actually changes
+  // so login error updates do not rebuild routes or steal focus from TextFields.
+  final authListenable = ValueNotifier<AuthState>(ref.read(authProvider));
+  ref.listen<AuthState>(authProvider, (prev, next) {
+    if (prev?.isAuthenticated != next.isAuthenticated || prev?.role != next.role) {
+      authListenable.value = next;
+    }
+  });
+  ref.onDispose(authListenable.dispose);
+
+  return GoRouter(
+    initialLocation: '/',
+    refreshListenable: authListenable,
+    redirect: (context, state) => authRedirect(authListenable.value, state.matchedLocation),
+    routes: [
+      // 1. Public Landing Page & Quickstart Guide
+      GoRoute(
+        path: '/',
+        builder: (context, state) => const SelectionArea(child: LandingView()),
+      ),
+      // 2. Clear Dedicated Authentication Screen (Developer & Admin)
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => const LoginScreen(),
+      ),
+      // 3. Developer Personal Workspace (Personal Quotas & VS Code Continue config)
+      GoRoute(
+        path: '/my-portal',
+        builder: (context, state) => const SelectionArea(child: DeveloperPortalView()),
+      ),
+      // 4. Cluster Administration Shell (Admin Master Control) — admin session only
+      ShellRoute(
+        builder: (context, state, child) => AppShell(child: child),
+        routes: [
+          GoRoute(
+            path: '/admin',
+            builder: (context, state) => const DashboardView(),
+          ),
+          GoRoute(
+            path: '/tiers',
+            builder: (context, state) => const TiersView(),
+          ),
+          GoRoute(
+            path: '/users',
+            builder: (context, state) => const UsersView(),
+          ),
+          GoRoute(
+            path: '/telemetry',
+            builder: (context, state) => const TelemetryView(),
+          ),
+          GoRoute(
+            path: '/nodes',
+            builder: (context, state) => const NodesView(),
+          ),
+          GoRoute(
+            path: '/capacity',
+            builder: (context, state) => const CapacityView(),
+          ),
+          GoRoute(
+            path: '/guardrails',
+            builder: (context, state) => const GuardrailsView(),
+          ),
+          GoRoute(
+            path: '/certificates',
+            builder: (context, state) => const CertificatesView(),
+          ),
+        ],
+      ),
+    ],
+  );
+});
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -73,16 +121,17 @@ void main() {
   );
 }
 
-class SarreraPortalApp extends StatelessWidget {
+class SarreraPortalApp extends ConsumerWidget {
   const SarreraPortalApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final router = ref.watch(routerProvider);
     return MaterialApp.router(
       title: 'Sarrera - Edge Gateway & Governance Portal',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
-      routerConfig: _router,
+      routerConfig: router,
     );
   }
 }

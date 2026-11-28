@@ -15,7 +15,8 @@ if [ -f "$ENV_FILE" ]; then
 fi
 
 LITELLM_URL="${LITELLM_URL:-http://localhost:4000}"
-LANGFUSE_URL="${LANGFUSE_URL:-https://localhost/admin/audit}"
+# Langfuse is published on loopback; /admin/audit on the portal is only a 302 redirect
+LANGFUSE_URL="${LANGFUSE_URL:-http://127.0.0.1:3000}"
 MASTER_KEY="${LITELLM_MASTER_KEY:-sk-master-platform-key-change-me}"
 
 echo "=========================================================="
@@ -78,6 +79,13 @@ if [ -n "$TEST_KEY" ] && [ "$TEST_KEY" != "null" ]; then
   else
     echo "  - RBAC response: HTTP $RBAC_STATUS (If backend upstreams are not running, may return 500/504)"
   fi
+
+  # Clean up: never leave the temporary smoke-test key active
+  DEL_STATUS=$(curl -s -k -o /dev/null -w "%{http_code}" -X POST "${LITELLM_URL}/key/delete" \
+    -H "Authorization: Bearer ${MASTER_KEY}" \
+    -H "Content-Type: application/json" \
+    -d "{\"keys\": [\"${TEST_KEY}\"]}")
+  echo "  - Temporary test key revoked (HTTP $DEL_STATUS)"
 else
   echo "  - Unable to issue test key (Is LiteLLM running?)."
 fi

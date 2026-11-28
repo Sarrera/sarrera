@@ -47,84 +47,70 @@ class ApiConstants {
   static const String prometheusQuery = '$prometheusBase/api/v1/query';
 
   // Platform Versioning (SemVer: MAJOR.MINOR.PATCH)
-  static const String appVersion = 'v1.3.0';
+  static const String appVersion = 'v1.9.0';
 
   // Navigation Links & URLs
   static const String docsUrl = 'https://sarrera.github.io/sarrera/';
   static const String changelogUrl = 'https://sarrera.github.io/sarrera/#/operations/changelog';
-  static const String chatUrl = '/chat';
-  static const String auditUrl = '/admin/audit/';
-  static const String storageUrl = '/admin/storage/';
+  static const String chatUrl = '/auth/sso?portal=chat';
+  static const String auditUrl = '/auth/sso?portal=langfuse';
+  static const String storageUrl = '/auth/sso?portal=minio';
 
-  /// Dynamically computes the dedicated subdomain URL for Open WebUI Chat
-  static String getChatUrl() {
-    if (kIsWeb) {
-      final host = html.window.location.hostname ?? 'localhost';
-      final port = html.window.location.port;
-      final portSuffix = (port.isNotEmpty && port != '80' && port != '443') ? ':$port' : '';
-      return 'https://chat.$host$portSuffix/';
-    }
-    return '/chat';
-  }
+  /// Official catalog of Sarrera Portals managed by RBAC & Single Sign-On
+  static const Map<String, String> portalCatalog = {
+    'chat': 'Open WebUI Chat',
+    'langfuse': 'Langfuse Audit',
+    'litellm': 'LiteLLM Console',
+    'ollama': 'Ollama Inspector',
+    'minio': 'MinIO Storage',
+    'prometheus': 'Prometheus Metrics',
+    'discovery': 'Node Discovery',
+  };
 
-  /// Dynamically computes the dedicated subdomain URL for Langfuse Audit Suite with Single Sign-On (SSO)
-  static String getAuditUrl() {
-    if (kIsWeb) {
-      final host = html.window.location.hostname ?? 'localhost';
-      final port = html.window.location.port;
-      final portSuffix = (port.isNotEmpty && port != '80' && port != '443') ? ':$port' : '';
-      return 'https://audit.$host$portSuffix/sso';
-    }
-    return '/admin/audit/';
-  }
+  static const Map<String, String> portalDescriptions = {
+    'chat': 'Chat conversacional corporativo conectado a tus modelos autorizados',
+    'langfuse': 'Auditoría de trazas, prompts y consumo detallado de tokens',
+    'litellm': 'Consola de rutas, llaves virtuales y políticas del Gateway',
+    'ollama': 'Inspector de motores locales de inferencia y modelos cargados',
+    'minio': 'Consola S3 de objetos, artefactos y almacenamiento persistente',
+    'prometheus': 'Telemetría hardware en tiempo real (CPU, RAM, VRAM y nodos)',
+    'discovery': 'Servicio de autodescubrimiento e inventario de hosts del clúster',
+  };
 
-  /// Dynamically computes the dedicated subdomain URL for Prometheus Telemetry Suite
-  static String getPrometheusUrl() {
-    if (kIsWeb) {
-      final host = html.window.location.hostname ?? 'localhost';
-      final port = html.window.location.port;
-      final portSuffix = (port.isNotEmpty && port != '80' && port != '443') ? ':$port' : '';
-      return 'https://prometheus.$host$portSuffix/';
-    }
-    return '/admin/prometheus/';
-  }
+  static const List<String> allPortalIds = [
+    'chat',
+    'langfuse',
+    'litellm',
+    'ollama',
+    'minio',
+    'prometheus',
+    'discovery',
+  ];
 
-  /// Dynamic Compute Node Discovery Service (lists nodes auto-registered from LiteLLM)
-  static String getDiscoveryUrl() => '/admin/discovery/targets/all';
+  /// Returns the Sarrera SSO + RBAC launch URL for any portal ID
+  static String getPortalSsoUrl(String portalId) => '/auth/sso?portal=$portalId';
+
+  /// Launches Open WebUI Chat via Sarrera Single Sign-On & RBAC
+  static String getChatUrl() => '/auth/sso?portal=chat';
+
+  /// Launches Langfuse Audit Suite via Sarrera Single Sign-On & RBAC
+  static String getAuditUrl() => '/auth/sso?portal=langfuse';
+
+  /// Launches Prometheus Telemetry Suite via Sarrera Single Sign-On & RBAC
+  static String getPrometheusUrl() => '/auth/sso?portal=prometheus';
+
+  /// Launches Dynamic Compute Node Discovery Service via Sarrera Single Sign-On & RBAC
+  static String getDiscoveryUrl() => '/auth/sso?portal=discovery';
 
   /// Prometheus scrape targets health view
-  static String getPrometheusTargetsUrl() => '${getPrometheusUrl()}targets';
+  static String getPrometheusTargetsUrl() => '/auth/sso?portal=prometheus';
 
-  /// Dynamically computes the dedicated subdomain URL for Ollama Inference Engine & Model Inspector
-  static String getOllamaUrl() {
-    if (kIsWeb) {
-      final host = html.window.location.hostname ?? 'localhost';
-      final port = html.window.location.port;
-      final portSuffix = (port.isNotEmpty && port != '80' && port != '443') ? ':$port' : '';
-      return 'https://ollama.$host$portSuffix/';
-    }
-    return '/admin/ollama/';
-  }
+  /// Launches Ollama Inference Engine & Model Inspector via Sarrera Single Sign-On & RBAC
+  static String getOllamaUrl() => '/auth/sso?portal=ollama';
 
-  /// Dynamically computes the dedicated subdomain URL for LiteLLM Gateway & Proxy UI
-  static String getGatewayUrl() {
-    if (kIsWeb) {
-      final host = html.window.location.hostname ?? 'localhost';
-      final port = html.window.location.port;
-      final portSuffix = (port.isNotEmpty && port != '80' && port != '443') ? ':$port' : '';
-      return 'https://gateway.$host$portSuffix/';
-    }
-    return '/admin/litellm/';
-  }
+  /// Launches LiteLLM Gateway & Proxy UI via Sarrera Single Sign-On & RBAC
+  static String getGatewayUrl() => '/auth/sso?portal=litellm';
 
-  /// Dynamically computes the dedicated subdomain URL for MinIO Object Storage
-  static String getStorageUrl() {
-    if (kIsWeb) {
-      final host = html.window.location.hostname ?? 'localhost';
-      final port = html.window.location.port;
-      final portSuffix = (port.isNotEmpty && port != '80' && port != '443') ? ':$port' : '';
-      return 'https://storage.$host$portSuffix/';
-    }
-    return '/admin/storage/';
-  }
+  /// Launches MinIO Object Storage Console via Sarrera Single Sign-On & RBAC
+  static String getStorageUrl() => '/auth/sso?portal=minio';
 }

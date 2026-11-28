@@ -58,6 +58,13 @@
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
+    input::-webkit-credentials-auto-fill-button,
+    input::-webkit-contacts-auto-fill-button,
+    input::-webkit-caps-lock-indicator {
+      visibility: hidden !important;
+      display: none !important;
+      pointer-events: none !important;
+    }
   </style>
 </head>
 <body>
@@ -66,6 +73,30 @@
     <div class="loading-spinner"></div>
   </div>
   <script>
+    // Prevent macOS Safari / Keychain / password managers from blocking keyboard input
+    // on Flutter Web's invisible CanvasKit <input> elements while keeping CanvasKit bullet masking.
+    (function() {
+      var origSetAttr = HTMLInputElement.prototype.setAttribute;
+      HTMLInputElement.prototype.setAttribute = function(name, value) {
+        if (typeof name === 'string' && name.toLowerCase() === 'type' && String(value).toLowerCase() === 'password') {
+          origSetAttr.call(this, 'type', 'text');
+          origSetAttr.call(this, 'autocomplete', 'off');
+          origSetAttr.call(this, 'autocorrect', 'off');
+          origSetAttr.call(this, 'autocapitalize', 'off');
+          origSetAttr.call(this, 'spellcheck', 'false');
+          origSetAttr.call(this, 'data-1p-ignore', 'true');
+          origSetAttr.call(this, 'data-lpignore', 'true');
+          return;
+        }
+        return origSetAttr.call(this, name, value);
+      };
+    })();
+
+    window.addEventListener('flutter-first-frame', function() {
+      var loader = document.getElementById('loading');
+      if (loader) loader.remove();
+    });
+
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(function(registrations) {
         for (let registration of registrations) {
@@ -79,6 +110,6 @@
       });
     }
   </script>
-  <script src="flutter_bootstrap.js?v=2" async></script>
+  <script src="flutter_bootstrap.js?v=1795866687" async></script>
 </body>
 </html>
