@@ -8,15 +8,15 @@ import 'package:flutter/services.dart';
 import '../../../core/theme/app_theme.dart';
 
 class CertificatesView extends StatefulWidget {
-  const CertificatesView({super.key});
+  final int selectedTab;
+
+  const CertificatesView({super.key, this.selectedTab = 0});
 
   @override
   State<CertificatesView> createState() => _CertificatesViewState();
 }
 
-class _CertificatesViewState extends State<CertificatesView>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _CertificatesViewState extends State<CertificatesView> {
   final Dio _dio = Dio(BaseOptions(
     connectTimeout: const Duration(seconds: 6),
     receiveTimeout: const Duration(seconds: 6),
@@ -81,7 +81,6 @@ class _CertificatesViewState extends State<CertificatesView>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
     _fetchAllComplianceData();
     _refreshTimer = Timer.periodic(const Duration(seconds: 8), (_) {
       _fetchAllComplianceData(silent: true);
@@ -91,7 +90,6 @@ class _CertificatesViewState extends State<CertificatesView>
   @override
   void dispose() {
     _refreshTimer?.cancel();
-    _tabController.dispose();
     super.dispose();
   }
 
@@ -588,45 +586,11 @@ class _CertificatesViewState extends State<CertificatesView>
           ),
           const SizedBox(height: 18),
 
-          // Tabs
-          Container(
-            decoration: BoxDecoration(
-              color: AppTheme.surface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppTheme.surfaceBorder),
-            ),
-            child: TabBar(
-              controller: _tabController,
-              indicatorColor: AppTheme.primary,
-              labelColor: AppTheme.textPrimary,
-              unselectedLabelColor: AppTheme.textSecondary,
-              tabs: const [
-                Tab(
-                  icon: Icon(Icons.tune, size: 18),
-                  text: '1. Políticas (ON/OFF), Marcos UE & Capas',
-                ),
-                Tab(
-                  icon: Icon(Icons.fact_check_outlined, size: 18),
-                  text: '2. SIEM SHA-256 & Incidentes NIS2',
-                ),
-                Tab(
-                  icon: Icon(Icons.inventory_2_outlined, size: 18),
-                  text: '3. SBOM (CRA) & Backup 3-2-1',
-                ),
-                Tab(
-                  icon: Icon(Icons.lock_outline, size: 18),
-                  text: '4. Certificados TLS 1.3 & PKI',
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
           Expanded(
             child: _loading && _complianceStatus == null
                 ? const Center(child: CircularProgressIndicator())
-                : TabBarView(
-                    controller: _tabController,
+                : IndexedStack(
+                    index: widget.selectedTab.clamp(0, 3),
                     children: [
                       _buildFrameworksAndControlsTab(
                           policies, frameworks, controls, standards),

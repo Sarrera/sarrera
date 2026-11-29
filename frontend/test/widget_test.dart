@@ -8,7 +8,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:frontend/core/theme/app_theme.dart';
 import 'package:frontend/features/auth/presentation/login_screen.dart';
+import 'package:frontend/features/shell/app_shell.dart';
 import 'package:frontend/main.dart';
 
 void main() {
@@ -65,5 +68,136 @@ void main() {
       tester.widget<TextField>(adminPassFieldAfter).controller?.text,
       equals('NewAdminPass456'),
     );
+  });
+
+  test('Tab query parameter mappers resolve to expected dashboard indices', () {
+    expect(usersTabIndex(null), 0);
+    expect(usersTabIndex('users'), 0);
+    expect(usersTabIndex('groups'), 1);
+    expect(usersTabIndex('billing'), 2);
+    expect(usersTabIndex('ldap'), 3);
+
+    expect(nodesTabIndex(null), 0);
+    expect(nodesTabIndex('hosts'), 0);
+    expect(nodesTabIndex('routes'), 1);
+    expect(nodesTabIndex('access'), 2);
+
+    expect(guardrailsTabIndex(null), 0);
+    expect(guardrailsTabIndex('global'), 0);
+    expect(guardrailsTabIndex('scoped'), 1);
+    expect(guardrailsTabIndex('playground'), 2);
+    expect(guardrailsTabIndex('history'), 3);
+
+    expect(certificatesTabIndex(null), 0);
+    expect(certificatesTabIndex('frameworks'), 0);
+    expect(certificatesTabIndex('siem'), 1);
+    expect(certificatesTabIndex('sbom'), 2);
+    expect(certificatesTabIndex('tls'), 3);
+  });
+
+  testWidgets('AppShell sidebar expands/collapses submenus with triangles and routes to the right dashboard',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final router = GoRouter(
+      initialLocation: '/admin',
+      routes: [
+        ShellRoute(
+          builder: (context, state, child) => AppShell(child: child),
+          routes: [
+            GoRoute(
+              path: '/admin',
+              builder: (context, state) => const Text('DASHBOARD:admin'),
+            ),
+            GoRoute(
+              path: '/users',
+              builder: (context, state) =>
+                  Text('DASHBOARD:users:${usersTabIndex(state.uri.queryParameters['tab'])}'),
+            ),
+            GoRoute(
+              path: '/nodes',
+              builder: (context, state) =>
+                  Text('DASHBOARD:nodes:${nodesTabIndex(state.uri.queryParameters['tab'])}'),
+            ),
+            GoRoute(
+              path: '/guardrails',
+              builder: (context, state) =>
+                  Text('DASHBOARD:guardrails:${guardrailsTabIndex(state.uri.queryParameters['tab'])}'),
+            ),
+            GoRoute(
+              path: '/certificates',
+              builder: (context, state) =>
+                  Text('DASHBOARD:certificates:${certificatesTabIndex(state.uri.queryParameters['tab'])}'),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp.router(
+          theme: AppTheme.darkTheme,
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(find.text('DASHBOARD:admin'), findsOneWidget);
+    // Disclosure triangles are rendered for the 4 expandable groups
+    expect(find.byIcon(Icons.arrow_right), findsNWidgets(4));
+
+    // Expand Users & Keys and navigate to Grupos & Empresas (tab 1)
+    await tester.tap(find.text('Users & Keys'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.byKey(const ValueKey('nav_sub_users_groups')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('DASHBOARD:users:1'), findsOneWidget);
+    // Collapse Users & Keys again
+    await tester.tap(find.text('Users & Keys'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Expand Compute Nodes and navigate to Rutas & Balanceo LiteLLM (tab 1)
+    await tester.tap(find.text('Compute Nodes'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.byKey(const ValueKey('nav_sub_nodes_routes')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('DASHBOARD:nodes:1'), findsOneWidget);
+    // Collapse Compute Nodes
+    await tester.tap(find.text('Compute Nodes'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Expand Guardrails & DLP and navigate to Probador en Vivo (tab 2)
+    await tester.tap(find.text('Guardrails & DLP'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.byKey(const ValueKey('nav_sub_guardrails_playground')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('DASHBOARD:guardrails:2'), findsOneWidget);
+    // Collapse Guardrails & DLP
+    await tester.tap(find.text('Guardrails & DLP'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Expand Security & EU Compliance and navigate to SIEM SHA-256 & NIS2 (tab 1)
+    await tester.tap(find.text('Security & EU Compliance'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.byKey(const ValueKey('nav_sub_certificates_siem')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('DASHBOARD:certificates:1'), findsOneWidget);
   });
 }

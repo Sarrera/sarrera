@@ -12,14 +12,15 @@ import '../../auth/presentation/login_dialog.dart';
 import 'dart:html' as html;
 
 class NodesView extends ConsumerStatefulWidget {
-  const NodesView({super.key});
+  final int selectedTab;
+
+  const NodesView({super.key, this.selectedTab = 0});
 
   @override
   ConsumerState<NodesView> createState() => _NodesViewState();
 }
 
-class _NodesViewState extends ConsumerState<NodesView> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _NodesViewState extends ConsumerState<NodesView> {
   final _aliasController = TextEditingController(text: 'basic-coder');
   final _backendController = TextEditingController(text: 'ollama/qwen2.5-coder:1.5b');
   final _hostController = TextEditingController(text: 'http://192.168.252.50:11434');
@@ -35,14 +36,7 @@ class _NodesViewState extends ConsumerState<NodesView> with SingleTickerProvider
   final Map<String, bool> _nodePinging = {};
 
   @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 3, vsync: this);
-  }
-
-  @override
   void dispose() {
-    _tabController.dispose();
     _aliasController.dispose();
     _backendController.dispose();
     _hostController.dispose();
@@ -569,41 +563,12 @@ class _NodesViewState extends ConsumerState<NodesView> with SingleTickerProvider
           ),
           const SizedBox(height: 20),
           _buildArchitectureFlowBanner(),
-          const SizedBox(height: 20),
-          Container(
-            decoration: BoxDecoration(
-              color: AppTheme.surfaceElevated.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppTheme.surfaceBorder),
-            ),
-            child: TabBar(
-              controller: _tabController,
-              onTap: (_) => setState(() {}),
-              indicatorColor: AppTheme.primary,
-              labelColor: AppTheme.primary,
-              unselectedLabelColor: AppTheme.textSecondary,
-              tabs: [
-                Tab(
-                  icon: const Icon(Icons.computer_rounded, size: 18),
-                  text: '1. Hosts / Máquinas y sus Modelos (${hostsAsync.value?.length ?? 0})',
-                ),
-                Tab(
-                  icon: const Icon(Icons.alt_route_rounded, size: 18),
-                  text: '2. Rutas y Balanceo LiteLLM (${nodesAsync.value?.length ?? 0})',
-                ),
-                Tab(
-                  icon: const Icon(Icons.verified_user_outlined, size: 18),
-                  text: '3. Acceso de Usuarios y Grupos a Nodos / Modelos',
-                ),
-              ],
-            ),
-          ),
           const SizedBox(height: 24),
           if (!auth.isAuthenticated)
             _buildAuthRequiredCard()
-          else if (_tabController.index == 0)
+          else if (widget.selectedTab == 0)
             _buildHostsInventoryTab(hostsAsync, nodesAsync.value ?? const [])
-          else if (_tabController.index == 1)
+          else if (widget.selectedTab == 1)
             LayoutBuilder(
               builder: (context, constraints) {
                 final isWide = constraints.maxWidth > 900;

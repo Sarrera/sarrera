@@ -161,9 +161,9 @@ Live **CPU / RAM / disk / GPU** gauges are shown per node once the telemetry age
 ## 4.2 Host & Ollama Model Inventory Manager & Access Matrix
 
 > [!NOTE]
-> **Available since v1.5.0.**
+> **Available since v1.5.0.** Starting in **v1.9.1**, the three views below are accessible directly as collapsible secondary options under **Compute Nodes** (`▶` / `▼`) in the left sidebar (`/nodes?tab=hosts`, `/nodes?tab=routes`, `/nodes?tab=access`).
 
-The **Compute Nodes** section is organized into three dedicated management tabs connecting physical machines, installed Ollama weights, LiteLLM routes, and per-user/per-group access permissions:
+The **Compute Nodes** section is organized into three dedicated management views connecting physical machines, installed Ollama weights, LiteLLM routes, and per-user/per-group access permissions:
 
 1. **Tab 1 — Hosts / Machines & Installed Models (`/discovery/hosts`)**:
    - Inspects every physical or virtual host in the cluster (`sarrera-node-1`, `sarrera-node-2`, `sarrera-node-3`, and custom registered servers) by probing Ollama `/api/version`, `/api/tags` (on-disk models with size, family, parameter count, and quantization), and `/api/ps` (models actively loaded in VRAM).

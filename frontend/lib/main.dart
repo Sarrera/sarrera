@@ -28,6 +28,61 @@ const _adminRoutes = {
   '/certificates',
 };
 
+/// Maps `?tab=` query parameter to tab index for each multi-section dashboard.
+int usersTabIndex(String? tab) {
+  switch (tab) {
+    case 'groups':
+      return 1;
+    case 'billing':
+      return 2;
+    case 'ldap':
+      return 3;
+    case 'users':
+    default:
+      return 0;
+  }
+}
+
+int nodesTabIndex(String? tab) {
+  switch (tab) {
+    case 'routes':
+      return 1;
+    case 'access':
+      return 2;
+    case 'hosts':
+    default:
+      return 0;
+  }
+}
+
+int guardrailsTabIndex(String? tab) {
+  switch (tab) {
+    case 'scoped':
+      return 1;
+    case 'playground':
+      return 2;
+    case 'history':
+      return 3;
+    case 'global':
+    default:
+      return 0;
+  }
+}
+
+int certificatesTabIndex(String? tab) {
+  switch (tab) {
+    case 'siem':
+      return 1;
+    case 'sbom':
+      return 2;
+    case 'tls':
+      return 3;
+    case 'frameworks':
+    default:
+      return 0;
+  }
+}
+
 /// Pure redirect policy (unit-testable): returns the target path or null to stay.
 String? authRedirect(AuthState auth, String location) {
   if (_adminRoutes.contains(location) && !auth.isAdmin) {
@@ -84,7 +139,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/users',
-            builder: (context, state) => const UsersView(),
+            builder: (context, state) => UsersView(
+              selectedTab: usersTabIndex(state.uri.queryParameters['tab']),
+            ),
           ),
           GoRoute(
             path: '/telemetry',
@@ -92,7 +149,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/nodes',
-            builder: (context, state) => const NodesView(),
+            builder: (context, state) => NodesView(
+              selectedTab: nodesTabIndex(state.uri.queryParameters['tab']),
+            ),
           ),
           GoRoute(
             path: '/capacity',
@@ -100,11 +159,15 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/guardrails',
-            builder: (context, state) => const GuardrailsView(),
+            builder: (context, state) => GuardrailsView(
+              selectedTab: guardrailsTabIndex(state.uri.queryParameters['tab']),
+            ),
           ),
           GoRoute(
             path: '/certificates',
-            builder: (context, state) => const CertificatesView(),
+            builder: (context, state) => CertificatesView(
+              selectedTab: certificatesTabIndex(state.uri.queryParameters['tab']),
+            ),
           ),
         ],
       ),

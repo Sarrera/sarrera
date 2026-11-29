@@ -3,7 +3,7 @@ FROM python:3.12-alpine
 LABEL org.opencontainers.image.title="Sarrera Discovery Service" \
       org.opencontainers.image.description="Dynamic Prometheus HTTP Service Discovery and Ollama Node Probe for Sarrera" \
       org.opencontainers.image.vendor="CloudResources" \
-      org.opencontainers.image.version="1.9.0"
+      org.opencontainers.image.version="1.9.1"
 
 WORKDIR /app
 

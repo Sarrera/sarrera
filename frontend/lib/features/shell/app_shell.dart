@@ -9,15 +9,55 @@ import '../auth/presentation/login_dialog.dart';
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;
 
-class AppShell extends ConsumerWidget {
+class AppShell extends ConsumerStatefulWidget {
   final Widget child;
 
   const AppShell({super.key, required this.child});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final location = GoRouterState.of(context).matchedLocation;
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  static const _expandablePaths = {
+    '/users',
+    '/nodes',
+    '/guardrails',
+    '/certificates',
+  };
+
+  final Set<String> _expandedGroups = {};
+  String? _lastLocation;
+
+  void _syncActiveGroup(String location) {
+    if (_lastLocation == location) return;
+    _lastLocation = location;
+    for (final path in _expandablePaths) {
+      if (location.startsWith(path)) {
+        _expandedGroups.add(path);
+        break;
+      }
+    }
+  }
+
+  void _toggleGroup(String groupPath) {
+    setState(() {
+      if (_expandedGroups.contains(groupPath)) {
+        _expandedGroups.remove(groupPath);
+      } else {
+        _expandedGroups.add(groupPath);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final routerState = GoRouterState.of(context);
+    final location = routerState.matchedLocation;
+    final currentTab = routerState.uri.queryParameters['tab'];
     final auth = ref.watch(authProvider);
+
+    _syncActiveGroup(location);
 
     return SelectionArea(
       child: Scaffold(
@@ -55,47 +95,53 @@ class AppShell extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Text(
-                                'Sarrera',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: -0.5,
-                                  color: AppTheme.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              InkWell(
-                                onTap: () => html.window.open(ApiConstants.changelogUrl, '_blank'),
-                                borderRadius: BorderRadius.circular(4),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.primary.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(4),
-                                    border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
-                                  ),
-                                  child: const Text(
-                                    ApiConstants.appVersion,
-                                    style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: AppTheme.accent),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Flexible(
+                                  child: Text(
+                                    'Sarrera',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                      letterSpacing: -0.5,
+                                      color: AppTheme.textPrimary,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const Text(
-                            'AI Inference Gateway',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppTheme.textMuted,
+                                const SizedBox(width: 6),
+                                InkWell(
+                                  onTap: () => html.window.open(ApiConstants.changelogUrl, '_blank'),
+                                  borderRadius: BorderRadius.circular(4),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.primary.withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(4),
+                                      border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
+                                    ),
+                                    child: const Text(
+                                      ApiConstants.appVersion,
+                                      style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: AppTheme.accent),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
+                            const Text(
+                              'AI Inference Gateway',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: AppTheme.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -121,12 +167,45 @@ class AppShell extends ConsumerWidget {
                         isSelected: location.startsWith('/tiers'),
                         onTap: () => context.go('/tiers'),
                       ),
-                      _NavItem(
+                      _ExpandableNavGroup(
+                        key: const ValueKey('nav_group_users'),
                         title: 'Users & Keys',
                         icon: Icons.people_outline,
                         activeIcon: Icons.people,
-                        isSelected: location.startsWith('/users'),
-                        onTap: () => context.go('/users'),
+                        isActiveSection: location.startsWith('/users'),
+                        isExpanded: _expandedGroups.contains('/users'),
+                        onToggle: () => _toggleGroup('/users'),
+                        children: [
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_users_users'),
+                            title: 'Usuarios & Keys',
+                            icon: Icons.people_alt_outlined,
+                            isSelected: location.startsWith('/users') &&
+                                (currentTab == null || currentTab == 'users'),
+                            onTap: () => context.go('/users?tab=users'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_users_groups'),
+                            title: 'Grupos & Empresas',
+                            icon: Icons.corporate_fare,
+                            isSelected: location.startsWith('/users') && currentTab == 'groups',
+                            onTap: () => context.go('/users?tab=groups'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_users_billing'),
+                            title: 'Billing & Rollup (Langfuse)',
+                            icon: Icons.analytics_outlined,
+                            isSelected: location.startsWith('/users') && currentTab == 'billing',
+                            onTap: () => context.go('/users?tab=billing'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_users_ldap'),
+                            title: 'AD / LDAP Directorios',
+                            icon: Icons.dns_outlined,
+                            isSelected: location.startsWith('/users') && currentTab == 'ldap',
+                            onTap: () => context.go('/users?tab=ldap'),
+                          ),
+                        ],
                       ),
                       _NavItem(
                         title: 'Telemetry & Spend',
@@ -135,12 +214,38 @@ class AppShell extends ConsumerWidget {
                         isSelected: location.startsWith('/telemetry'),
                         onTap: () => context.go('/telemetry'),
                       ),
-                      _NavItem(
+                      _ExpandableNavGroup(
+                        key: const ValueKey('nav_group_nodes'),
                         title: 'Compute Nodes',
                         icon: Icons.memory_outlined,
                         activeIcon: Icons.memory,
-                        isSelected: location.startsWith('/nodes'),
-                        onTap: () => context.go('/nodes'),
+                        isActiveSection: location.startsWith('/nodes'),
+                        isExpanded: _expandedGroups.contains('/nodes'),
+                        onToggle: () => _toggleGroup('/nodes'),
+                        children: [
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_nodes_hosts'),
+                            title: 'Hosts & Modelos',
+                            icon: Icons.computer_rounded,
+                            isSelected: location.startsWith('/nodes') &&
+                                (currentTab == null || currentTab == 'hosts'),
+                            onTap: () => context.go('/nodes?tab=hosts'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_nodes_routes'),
+                            title: 'Rutas & Balanceo LiteLLM',
+                            icon: Icons.alt_route_rounded,
+                            isSelected: location.startsWith('/nodes') && currentTab == 'routes',
+                            onTap: () => context.go('/nodes?tab=routes'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_nodes_access'),
+                            title: 'Acceso a Nodos & Modelos',
+                            icon: Icons.verified_user_outlined,
+                            isSelected: location.startsWith('/nodes') && currentTab == 'access',
+                            onTap: () => context.go('/nodes?tab=access'),
+                          ),
+                        ],
                       ),
                       _NavItem(
                         title: 'Capacity & Queues',
@@ -149,19 +254,85 @@ class AppShell extends ConsumerWidget {
                         isSelected: location.startsWith('/capacity'),
                         onTap: () => context.go('/capacity'),
                       ),
-                      _NavItem(
+                      _ExpandableNavGroup(
+                        key: const ValueKey('nav_group_guardrails'),
                         title: 'Guardrails & DLP',
                         icon: Icons.policy_outlined,
                         activeIcon: Icons.policy,
-                        isSelected: location.startsWith('/guardrails'),
-                        onTap: () => context.go('/guardrails'),
+                        isActiveSection: location.startsWith('/guardrails'),
+                        isExpanded: _expandedGroups.contains('/guardrails'),
+                        onToggle: () => _toggleGroup('/guardrails'),
+                        children: [
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_guardrails_global'),
+                            title: 'Política Global',
+                            icon: Icons.public,
+                            isSelected: location.startsWith('/guardrails') &&
+                                (currentTab == null || currentTab == 'global'),
+                            onTap: () => context.go('/guardrails?tab=global'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_guardrails_scoped'),
+                            title: 'Grupos & Usuarios',
+                            icon: Icons.groups_outlined,
+                            isSelected: location.startsWith('/guardrails') && currentTab == 'scoped',
+                            onTap: () => context.go('/guardrails?tab=scoped'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_guardrails_playground'),
+                            title: 'Probador en Vivo',
+                            icon: Icons.science_outlined,
+                            isSelected: location.startsWith('/guardrails') && currentTab == 'playground',
+                            onTap: () => context.go('/guardrails?tab=playground'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_guardrails_history'),
+                            title: 'Incidentes',
+                            icon: Icons.history_outlined,
+                            isSelected: location.startsWith('/guardrails') && currentTab == 'history',
+                            onTap: () => context.go('/guardrails?tab=history'),
+                          ),
+                        ],
                       ),
-                      _NavItem(
+                      _ExpandableNavGroup(
+                        key: const ValueKey('nav_group_certificates'),
                         title: 'Security & EU Compliance',
                         icon: Icons.verified_user_outlined,
                         activeIcon: Icons.verified_user,
-                        isSelected: location.startsWith('/certificates'),
-                        onTap: () => context.go('/certificates'),
+                        isActiveSection: location.startsWith('/certificates'),
+                        isExpanded: _expandedGroups.contains('/certificates'),
+                        onToggle: () => _toggleGroup('/certificates'),
+                        children: [
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_certificates_frameworks'),
+                            title: 'Políticas & Marcos UE',
+                            icon: Icons.tune,
+                            isSelected: location.startsWith('/certificates') &&
+                                (currentTab == null || currentTab == 'frameworks'),
+                            onTap: () => context.go('/certificates?tab=frameworks'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_certificates_siem'),
+                            title: 'SIEM SHA-256 & NIS2',
+                            icon: Icons.fact_check_outlined,
+                            isSelected: location.startsWith('/certificates') && currentTab == 'siem',
+                            onTap: () => context.go('/certificates?tab=siem'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_certificates_sbom'),
+                            title: 'SBOM (CRA) & Backup',
+                            icon: Icons.inventory_2_outlined,
+                            isSelected: location.startsWith('/certificates') && currentTab == 'sbom',
+                            onTap: () => context.go('/certificates?tab=sbom'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_certificates_tls'),
+                            title: 'Certificados TLS & PKI',
+                            icon: Icons.lock_outline,
+                            isSelected: location.startsWith('/certificates') && currentTab == 'tls',
+                            onTap: () => context.go('/certificates?tab=tls'),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 24),
                       const Padding(
@@ -388,7 +559,7 @@ class AppShell extends ConsumerWidget {
                   const SizedBox(width: 8),
                 ],
               ),
-              body: child,
+              body: widget.child,
             ),
           ),
         ],
@@ -437,12 +608,194 @@ class _NavItem extends StatelessWidget {
                 color: isSelected ? AppTheme.primaryLight : AppTheme.textSecondary,
               ),
               const SizedBox(width: 12),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                  color: isSelected ? AppTheme.textPrimary : AppTheme.textSecondary,
+              Expanded(
+                child: Text(
+                  title,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    color: isSelected ? AppTheme.textPrimary : AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SubNavEntry {
+  final Key? key;
+  final String title;
+  final IconData icon;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _SubNavEntry({
+    this.key,
+    required this.title,
+    required this.icon,
+    required this.isSelected,
+    required this.onTap,
+  });
+}
+
+class _ExpandableNavGroup extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final IconData activeIcon;
+  final bool isActiveSection;
+  final bool isExpanded;
+  final VoidCallback onToggle;
+  final List<_SubNavEntry> children;
+
+  const _ExpandableNavGroup({
+    super.key,
+    required this.title,
+    required this.icon,
+    required this.activeIcon,
+    required this.isActiveSection,
+    required this.isExpanded,
+    required this.onToggle,
+    required this.children,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final highlightParent = isActiveSection && !isExpanded;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: onToggle,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: highlightParent
+                    ? AppTheme.primary.withValues(alpha: 0.15)
+                    : isActiveSection
+                        ? AppTheme.primary.withValues(alpha: 0.07)
+                        : Colors.transparent,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: highlightParent
+                      ? AppTheme.primary.withValues(alpha: 0.4)
+                      : isActiveSection
+                          ? AppTheme.primary.withValues(alpha: 0.2)
+                          : Colors.transparent,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    isActiveSection ? activeIcon : icon,
+                    size: 20,
+                    color: isActiveSection ? AppTheme.primaryLight : AppTheme.textSecondary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      title,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: isActiveSection ? FontWeight.bold : FontWeight.w500,
+                        color: isActiveSection ? AppTheme.textPrimary : AppTheme.textSecondary,
+                      ),
+                    ),
+                  ),
+                  Tooltip(
+                    message: isExpanded ? 'Recoger opciones' : 'Desplegar opciones',
+                    child: AnimatedRotation(
+                      turns: isExpanded ? 0.25 : 0.0,
+                      duration: const Duration(milliseconds: 160),
+                      curve: Curves.easeOut,
+                      child: Icon(
+                        Icons.arrow_right,
+                        size: 20,
+                        color: isActiveSection ? AppTheme.primaryLight : AppTheme.textMuted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          ClipRect(
+            child: AnimatedSize(
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOut,
+              alignment: Alignment.topCenter,
+              child: isExpanded
+                  ? Container(
+                      margin: const EdgeInsets.only(left: 20, top: 4, bottom: 4),
+                      padding: const EdgeInsets.only(left: 8),
+                      decoration: const BoxDecoration(
+                        border: Border(
+                          left: BorderSide(color: AppTheme.surfaceBorder, width: 1.5),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: children
+                            .map((entry) => _SubNavItem(key: entry.key, entry: entry))
+                            .toList(),
+                      ),
+                    )
+                  : const SizedBox(width: double.infinity, height: 0),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SubNavItem extends StatelessWidget {
+  final _SubNavEntry entry;
+
+  const _SubNavItem({super.key, required this.entry});
+
+  @override
+  Widget build(BuildContext context) {
+    final isSelected = entry.isSelected;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: InkWell(
+        onTap: entry.onTap,
+        borderRadius: BorderRadius.circular(7),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: isSelected ? AppTheme.primary.withValues(alpha: 0.16) : Colors.transparent,
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(
+              color: isSelected ? AppTheme.primary.withValues(alpha: 0.4) : Colors.transparent,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                entry.icon,
+                size: 15,
+                color: isSelected ? AppTheme.primaryLight : AppTheme.textMuted,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  entry.title,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: isSelected ? AppTheme.textPrimary : AppTheme.textSecondary,
+                  ),
                 ),
               ),
             ],

@@ -9,15 +9,15 @@ import '../../users/domain/group_model.dart';
 import '../../users/domain/user_model.dart';
 
 class GuardrailsView extends ConsumerStatefulWidget {
-  const GuardrailsView({super.key});
+  final int selectedTab;
+
+  const GuardrailsView({super.key, this.selectedTab = 0});
 
   @override
   ConsumerState<GuardrailsView> createState() => _GuardrailsViewState();
 }
 
-class _GuardrailsViewState extends ConsumerState<GuardrailsView>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
   bool _saving = false;
 
   // Playground state
@@ -58,14 +58,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView>
   };
 
   @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 4, vsync: this);
-  }
-
-  @override
   void dispose() {
-    _tabController.dispose();
     _promptCtrl.dispose();
     _testUserCtrl.dispose();
     _testGroupCtrl.dispose();
@@ -579,43 +572,15 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView>
               ),
               const SizedBox(height: 18),
 
-              // Tabs
-              Container(
-                decoration: BoxDecoration(
-                  color: AppTheme.surface,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppTheme.surfaceBorder),
-                ),
-                child: TabBar(
-                  controller: _tabController,
-                  indicatorColor: AppTheme.primary,
-                  labelColor: AppTheme.textPrimary,
-                  unselectedLabelColor: AppTheme.textSecondary,
-                  tabs: [
-                    const Tab(icon: Icon(Icons.public, size: 16), text: 'Política Global'),
-                    Tab(
-                      icon: const Icon(Icons.groups_outlined, size: 16),
-                      text: 'Grupos (${groupPolicies.length}) y Usuarios (${userPolicies.length})',
-                    ),
-                    const Tab(icon: Icon(Icons.science_outlined, size: 16), text: 'Probador en Vivo'),
-                    Tab(
-                      icon: const Icon(Icons.history_outlined, size: 16),
-                      text: 'Incidentes (${history.length})',
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Tab Content
+              // Active Section Content (controlled by left sidebar submenu)
               Expanded(
-                child: TabBarView(
-                  controller: _tabController,
+                child: IndexedStack(
+                  index: widget.selectedTab.clamp(0, 3),
                   children: [
-                    // TAB 1: GLOBAL POLICY
+                    // SECTION 1: GLOBAL POLICY
                     _buildGlobalPolicyTab(catalog, presets, serverGlobal, globalEnabled),
 
-                    // TAB 2: GROUP & USER POLICIES
+                    // SECTION 2: GROUP & USER POLICIES
                     _buildScopedPoliciesTab(
                       catalog: catalog,
                       globalEnabled: globalEnabled,
@@ -626,14 +591,14 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView>
                       users: usersAsync.value ?? const [],
                     ),
 
-                    // TAB 3: PLAYGROUND
+                    // SECTION 3: PLAYGROUND
                     _buildPlaygroundTab(
                       globalEnabled: globalEnabled,
                       groups: groupsAsync.value ?? const [],
                       users: usersAsync.value ?? const [],
                     ),
 
-                    // TAB 4: INCIDENT HISTORY
+                    // SECTION 4: INCIDENT HISTORY
                     _buildHistoryTab(history, counters),
                   ],
                 ),
@@ -1609,7 +1574,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView>
               ),
             ),
             OutlinedButton.icon(
-              onPressed: () => context.go('/certificates'),
+              onPressed: () => context.go('/certificates?tab=siem'),
               icon: const Icon(Icons.verified_user_outlined, size: 15),
               label: const Text('Ver Cadena SIEM SHA-256'),
             ),

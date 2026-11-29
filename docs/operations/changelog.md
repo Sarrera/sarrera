@@ -4,6 +4,16 @@ All notable changes to the Sarrera Edge Gateway and Governance Platform are docu
 
 ---
 
+## [v1.9.1] — 2026-11-29
+
+### 🧭 UI & Navigation Polish (PATCH)
+* **Collapsible Sidebar Submenus with Disclosure Triangles (`AppShell`, `main.dart`)**:
+  * Migrated internal dashboard `TabBar` submenus into collapsible secondary options under their parent entries in the left sidebar navigation (`Users & Keys`, `Compute Nodes`, `Guardrails & DLP`, `Security & EU Compliance`).
+  * Added animated disclosure triangles (`▶` / `▼`) to expand or collapse each group's sub-options, with automatic expansion when navigating directly to a section.
+  * Connected each secondary option to URL query-driven dashboard routes (`/users?tab=*`, `/nodes?tab=*`, `/guardrails?tab=*`, `/certificates?tab=*`) and removed redundant in-page tab bars from `UsersView`, `NodesView`, `GuardrailsView`, and `CertificatesView` for cleaner vertical space.
+
+---
+
 ## [v1.9.0] — 2026-11-28
 
 ### 🛡️ Enhancements & New Features (MINOR)

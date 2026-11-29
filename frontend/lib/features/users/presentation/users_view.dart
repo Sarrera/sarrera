@@ -14,30 +14,19 @@ import '../domain/group_model.dart';
 import '../../auth/presentation/login_dialog.dart';
 
 class UsersView extends ConsumerStatefulWidget {
-  const UsersView({super.key});
+  final int selectedTab;
+
+  const UsersView({super.key, this.selectedTab = 0});
 
   @override
   ConsumerState<UsersView> createState() => _UsersViewState();
 }
 
-class _UsersViewState extends ConsumerState<UsersView> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _UsersViewState extends ConsumerState<UsersView> {
   String _searchQuery = '';
   String _selectedCompanyFilter = 'all';
   String _selectedGroupFilter = 'all'; // 'all', 'solo', or group_id
   String _selectedSourceFilter = 'all'; // 'all', 'local', 'ldap'
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 4, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
 
   void _refreshAll() {
     ref.read(usersProvider.notifier).refresh();
@@ -127,34 +116,9 @@ class _UsersViewState extends ConsumerState<UsersView> with SingleTickerProvider
           ),
           const SizedBox(height: 24),
 
-          // 4 Clear Navigation Tabs:
-          // 1. Usuarios  2. Grupos  3. Billing & Rollup (Langfuse)  4. AD / LDAP
-          Container(
-            decoration: BoxDecoration(
-              color: AppTheme.surfaceElevated,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppTheme.surfaceBorder),
-            ),
-            child: TabBar(
-              controller: _tabController,
-              indicatorColor: AppTheme.primary,
-              indicatorWeight: 3,
-              labelColor: AppTheme.textPrimary,
-              unselectedLabelColor: AppTheme.textMuted,
-              tabs: const [
-                Tab(icon: Icon(Icons.people_alt_outlined, size: 18), text: 'Usuarios & Keys'),
-                Tab(icon: Icon(Icons.corporate_fare, size: 18), text: 'Grupos & Empresas'),
-                Tab(icon: Icon(Icons.analytics_outlined, size: 18), text: 'Billing & Rollup (Langfuse)'),
-                Tab(icon: Icon(Icons.dns_outlined, size: 18), text: 'AD / LDAP Directorios'),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-
-          AnimatedBuilder(
-            animation: _tabController,
-            builder: (context, _) {
-              switch (_tabController.index) {
+          Builder(
+            builder: (context) {
+              switch (widget.selectedTab) {
                 case 0:
                   return _buildUsersTab(
                     usersAsync: usersAsync,

@@ -13,7 +13,7 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ORG="cloudresources"
-VERSION="${VERSION:-1.9.0}"
+VERSION="${VERSION:-1.9.1}"
 
 echo "=========================================================="
 echo " Sarrera Multi-Node Cluster Deployment (${ORG} / v${VERSION})"

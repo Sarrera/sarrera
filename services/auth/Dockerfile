@@ -3,7 +3,7 @@ FROM python:3.12-alpine
 LABEL org.opencontainers.image.title="Sarrera Auth Service" \
       org.opencontainers.image.description="Session, SSO, and TOTP MFA service for Sarrera AI Gateway" \
       org.opencontainers.image.vendor="CloudResources" \
-      org.opencontainers.image.version="1.9.0"
+      org.opencontainers.image.version="1.9.1"
 
 WORKDIR /app
 

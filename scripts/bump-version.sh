@@ -48,7 +48,7 @@ for df in services/auth/Dockerfile services/discovery/Dockerfile; do
 done
 
 if [ -f docker-compose.yml ]; then
-  sed -i.bak -E "s|(cloudresources/sarrera-(portal|auth|discovery)):[0-9]+\.[0-9]+\.[0-9]+|\1:${RAW_VER}|g" docker-compose.yml
+  sed -i.bak -E "s#(cloudresources/sarrera-(portal|auth|discovery)):[0-9]+\.[0-9]+\.[0-9]+#\1:${RAW_VER}#g" docker-compose.yml
   rm -f docker-compose.yml.bak
 fi
 
