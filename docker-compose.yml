@@ -23,7 +23,7 @@ services:
   # REVERSE PROXY & TLS TERMINATION (Caddy + Sarrera Portal)
   # ============================================================================
   caddy:
-    image: cloudresources/sarrera-portal:1.9.1
+    image: cloudresources/sarrera-portal:1.10.0
     build:
       context: .
       dockerfile: Dockerfile
@@ -57,7 +57,7 @@ services:
   # LiteLLM or AD/LDAP, verifies TOTP server-side, and aggregates Langfuse tokens.
   # ============================================================================
   auth:
-    image: cloudresources/sarrera-auth:1.9.1
+    image: cloudresources/sarrera-auth:1.10.0
     build:
       context: ./services/auth
       dockerfile: Dockerfile
@@ -263,7 +263,7 @@ services:
   # Automatically queries LiteLLM and dynamically provides compute node targets
   # ============================================================================
   discovery:
-    image: cloudresources/sarrera-discovery:1.9.1
+    image: cloudresources/sarrera-discovery:1.10.0
     build:
       context: ./services/discovery
       dockerfile: Dockerfile
@@ -274,6 +274,7 @@ services:
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-sk-master-platform-key-change-me}
       - AUTH_HOST=http://auth:8002
       - GUARDRAILS_CONFIG_FILE=/data/sarrera_guardrails_config.json
+      - ROUTER_CONFIG_FILE=/data/sarrera_router_config.json
       - MANAGER_HOST=${MANAGER_HOST:-http://192.168.252.46:9100}
       - GPU_PREMIUM_HOST=${GPU_PREMIUM_HOST:-http://192.168.252.47:11434}
       - GPU_ENTRY_HOST=${GPU_ENTRY_HOST:-http://192.168.252.47:11434}

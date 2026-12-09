@@ -88,6 +88,12 @@ void main() {
     expect(guardrailsTabIndex('playground'), 2);
     expect(guardrailsTabIndex('history'), 3);
 
+    expect(routerTabIndex(null), 0);
+    expect(routerTabIndex('policy'), 0);
+    expect(routerTabIndex('models'), 1);
+    expect(routerTabIndex('playground'), 2);
+    expect(routerTabIndex('history'), 3);
+
     expect(certificatesTabIndex(null), 0);
     expect(certificatesTabIndex('frameworks'), 0);
     expect(certificatesTabIndex('siem'), 1);
@@ -121,6 +127,11 @@ void main() {
                   Text('DASHBOARD:nodes:${nodesTabIndex(state.uri.queryParameters['tab'])}'),
             ),
             GoRoute(
+              path: '/router',
+              builder: (context, state) =>
+                  Text('DASHBOARD:router:${routerTabIndex(state.uri.queryParameters['tab'])}'),
+            ),
+            GoRoute(
               path: '/guardrails',
               builder: (context, state) =>
                   Text('DASHBOARD:guardrails:${guardrailsTabIndex(state.uri.queryParameters['tab'])}'),
@@ -149,8 +160,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
 
     expect(find.text('DASHBOARD:admin'), findsOneWidget);
-    // Disclosure triangles are rendered for the 4 expandable groups
-    expect(find.byIcon(Icons.arrow_right), findsNWidgets(4));
+    // Disclosure triangles are rendered for the 5 expandable groups
+    expect(find.byIcon(Icons.arrow_right), findsNWidgets(5));
 
     // Expand Users & Keys and navigate to Grupos & Empresas (tab 1)
     await tester.tap(find.text('Users & Keys'));
@@ -175,6 +186,19 @@ void main() {
     expect(find.text('DASHBOARD:nodes:1'), findsOneWidget);
     // Collapse Compute Nodes
     await tester.tap(find.text('Compute Nodes'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Expand Smart Model Router and navigate to Simulador en Vivo (tab 2)
+    await tester.tap(find.text('Smart Model Router'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.byKey(const ValueKey('nav_sub_router_playground')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('DASHBOARD:router:2'), findsOneWidget);
+    // Collapse Smart Model Router
+    await tester.tap(find.text('Smart Model Router'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 

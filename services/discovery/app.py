@@ -10,6 +10,7 @@ import urllib.request
 import urllib.error
 
 import guardrails_engine as guardrails
+import router_engine as smart_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
@@ -28,6 +29,11 @@ PULLS_LOCK = threading.Lock()
 _INVENTORY_CACHE = {"timestamp": 0.0, "data": None}
 _INVENTORY_LOCK = threading.Lock()
 INVENTORY_CACHE_TTL = 3.0
+
+# Cache for LiteLLM /model/info so inference routing stays sub-millisecond
+_LITELLM_MODELS_CACHE = {"timestamp": 0.0, "data": None}
+_LITELLM_MODELS_LOCK = threading.Lock()
+LITELLM_MODELS_CACHE_TTL = 5.0
 
 # Cache for LiteLLM API key -> tier resolution
 _KEY_TIER_CACHE = {}
@@ -293,10 +299,27 @@ def fetch_litellm_models():
         with urllib.request.urlopen(req, timeout=4) as resp:
             if resp.status == 200:
                 body = resp.read().decode("utf-8")
-                return json.loads(body).get("data", [])
+                data = json.loads(body).get("data", [])
+                with _LITELLM_MODELS_LOCK:
+                    _LITELLM_MODELS_CACHE["timestamp"] = time.monotonic()
+                    _LITELLM_MODELS_CACHE["data"] = data
+                return data
     except Exception as e:
         logging.error(f"Failed to fetch model info from {url}: {e}")
     return []
+
+
+def get_cached_litellm_models(max_age=LITELLM_MODELS_CACHE_TTL):
+    now = time.monotonic()
+    with _LITELLM_MODELS_LOCK:
+        cached = _LITELLM_MODELS_CACHE["data"]
+        ts = _LITELLM_MODELS_CACHE["timestamp"]
+    if cached is not None and (now - ts) < max_age:
+        return cached
+    if cached is not None:
+        threading.Thread(target=fetch_litellm_models, daemon=True).start()
+        return cached
+    return fetch_litellm_models()
 
 
 def get_registered_nodes():
@@ -602,6 +625,7 @@ def _resolve_request_identity(
     user_id = hdr_user
     user_email = hdr_email
     groups = list(hdr_groups)
+    allowed_models = []
 
     if token and token != LITELLM_KEY:
         now = time.monotonic()
@@ -611,6 +635,7 @@ def _resolve_request_identity(
             tier = tier or cached.get("tier", "")
             user_id = user_id or cached.get("user", "")
             user_email = user_email or cached.get("email", "")
+            allowed_models = list(cached.get("allowed_models") or [])
             for g in cached.get("groups") or []:
                 if g not in groups:
                     groups.append(g)
@@ -624,6 +649,7 @@ def _resolve_request_identity(
                     info = data.get("info") or data
                     team_id = str(info.get("team_id") or "").strip()
                     resolved_uid = str(info.get("user_id") or info.get("key_alias") or "").strip()
+                    resolved_models = [str(m).strip() for m in (info.get("models") or []) if str(m).strip()]
                     meta = info.get("metadata") or {}
                     resolved_email = str(meta.get("user_email") or meta.get("email") or "").strip()
                     resolved_groups = []
@@ -670,11 +696,13 @@ def _resolve_request_identity(
                             "user": resolved_uid or "api-client",
                             "email": resolved_email,
                             "groups": resolved_groups,
+                            "allowed_models": resolved_models,
                             "ts": now,
                         }
                     tier = tier or resolved_tier
                     user_id = user_id or resolved_uid
                     user_email = user_email or resolved_email
+                    allowed_models = resolved_models
                     for g in resolved_groups:
                         if g not in groups:
                             groups.append(g)
@@ -683,7 +711,9 @@ def _resolve_request_identity(
 
     if not tier:
         m_lower = (model_name or "").lower()
-        if "premium" in m_lower or "32b" in m_lower or "r1" in m_lower:
+        if m_lower in ("", "auto", "sarrera-auto"):
+            tier = "tier-standard" if (token == LITELLM_KEY or hdr_user) else "tier-basic"
+        elif "premium" in m_lower or "32b" in m_lower or "r1" in m_lower:
             tier = "tier-premium"
         elif "standard" in m_lower or "14b" in m_lower:
             tier = "tier-standard"
@@ -695,6 +725,7 @@ def _resolve_request_identity(
         "user_id": user_id or ("admin/gateway" if token == LITELLM_KEY else "client"),
         "user_email": user_email,
         "groups": groups,
+        "allowed_models": allowed_models,
     }
 
 
@@ -1239,14 +1270,33 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
         return xff or (self.headers.get("X-Real-IP") or "").strip() or self.client_address[0]
 
     def _proxy_v1_get_to_litellm(self):
-        """Transparently proxies GET /v1/* (e.g. /v1/models) to LiteLLM so Open WebUI can route via discovery:8001/v1."""
+        """Transparently proxies GET /v1/* (e.g. /v1/models) to LiteLLM and injects virtual `sarrera-auto` model when enabled."""
         upstream_url = f"{LITELLM_HOST.rstrip('/')}{self.path}"
         up_req = urllib.request.Request(upstream_url, method="GET")
         auth_header = self.headers.get("Authorization", "")
         up_req.add_header("Authorization", auth_header if auth_header else f"Bearer {LITELLM_KEY}")
+        req_path = urlparse(self.path).path.rstrip("/")
         try:
             with urllib.request.urlopen(up_req, timeout=30) as up_resp:
                 raw = up_resp.read()
+                if req_path == "/v1/models":
+                    try:
+                        rcfg = smart_router.load_router_config()
+                        if rcfg.get("enabled", True) and rcfg.get("expose_virtual_model", True):
+                            vm_id = str(rcfg.get("virtual_model_id") or "sarrera-auto").strip()
+                            parsed = json.loads(raw.decode("utf-8") or "{}")
+                            if isinstance(parsed, dict) and isinstance(parsed.get("data"), list):
+                                existing_ids = {str(item.get("id") or "") for item in parsed["data"] if isinstance(item, dict)}
+                                if vm_id and vm_id not in existing_ids:
+                                    parsed["data"].insert(0, {
+                                        "id": vm_id,
+                                        "object": "model",
+                                        "created": int(time.time()),
+                                        "owned_by": "sarrera-smart-router",
+                                    })
+                                    raw = json.dumps(parsed).encode("utf-8")
+                    except Exception:
+                        pass
                 self.send_response(up_resp.status)
                 self.send_header("Content-Type", up_resp.headers.get("Content-Type", "application/json"))
                 self.send_header("Content-Length", str(len(raw)))
@@ -1391,6 +1441,38 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
             body = gr["modified_body"]
             guardrails_redacted = True
 
+        # Step 2: Sarrera Smart Model Router (Classification / Load-Balance / Override)
+        with QOS_COND:
+            active_snapshot = list(ACTIVE_REQUESTS.values())
+        route_res = smart_router.route_inference_request(
+            body=body,
+            requested_model=model_name,
+            tier_id=tier_id,
+            user_id=ident["user_id"],
+            user_email=ident["user_email"],
+            groups=ident["groups"],
+            allowed_models=ident.get("allowed_models") or [],
+            litellm_models=get_cached_litellm_models(),
+            inv_hosts=inv_hosts,
+            active_requests=active_snapshot,
+            qos_config=cfg,
+            litellm_host=LITELLM_HOST,
+            litellm_key=LITELLM_KEY,
+            record_stats=True,
+        )
+        original_model_name = route_res.get("original_model") or model_name
+        model_name = route_res["selected_model"]
+        body["model"] = model_name
+        router_headers = route_res.get("headers") or {}
+        router_banner = route_res.get("notify_banner") or ""
+        router_banner_sent = False
+        if route_res.get("langfuse_metadata"):
+            meta_obj = body.get("metadata")
+            if not isinstance(meta_obj, dict):
+                meta_obj = {}
+                body["metadata"] = meta_obj
+            meta_obj["sarrera_router"] = route_res["langfuse_metadata"]
+
         tpol = (cfg.get("tier_policies") or {}).get(tier_id) or {}
         priority = int(tpol.get("priority", 10))
         policy = tpol.get("saturation_policy") or cfg.get("active_mode", "queue_notify")
@@ -1506,8 +1588,13 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
                     self.send_header("Cache-Control", "no-cache")
                     self.send_header("X-Sarrera-QoS-Status", "queued")
                     self.send_header("X-Sarrera-QoS-Tier", tier_id)
+                    for rhk, rhv in router_headers.items():
+                        self.send_header(rhk, rhv)
                     self.end_headers()
                     sse_headers_sent = True
+                    if router_banner and not router_banner_sent:
+                        self._emit_sse_delta(req_id, model_name, router_banner)
+                        router_banner_sent = True
                     self._emit_sse_delta(
                         req_id,
                         model_name,
@@ -1585,8 +1672,13 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                 self.send_header("Cache-Control", "no-cache")
                 self.send_header("X-Sarrera-QoS-Status", "overflow_fallback")
+                for rhk, rhv in router_headers.items():
+                    self.send_header(rhk, rhv)
                 self.end_headers()
                 sse_headers_sent = True
+                if router_banner and not router_banner_sent:
+                    self._emit_sse_delta(req_id, model_name, router_banner)
+                    router_banner_sent = True
                 self._emit_sse_delta(
                     req_id,
                     model_name,
@@ -1615,8 +1707,13 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
                         self.send_header("X-Sarrera-QoS-Tier", tier_id)
                         self.send_header("X-Sarrera-Guardrails-Action", gr["decision"])
                         self.send_header("X-Sarrera-Guardrails-Scope", gr["scope_type"])
+                        for rhk, rhv in router_headers.items():
+                            self.send_header(rhk, rhv)
                         self.end_headers()
                         sse_headers_sent = True
+                    if router_banner and not router_banner_sent:
+                        self._emit_sse_delta(req_id, model_name, router_banner)
+                        router_banner_sent = True
                     if guardrails_redacted and gr.get("notify_on_redact"):
                         rules_str = ", ".join(gr.get("triggered_rule_names") or gr.get("triggered_rules") or [])
                         self._emit_sse_delta(
@@ -1639,6 +1736,8 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
                     self.send_header("X-Sarrera-Guardrails-Scope", gr["scope_type"])
                     if guardrails_redacted:
                         self.send_header("X-Sarrera-Guardrails-Redacted-Count", str(gr["redacted_count"]))
+                    for rhk, rhv in router_headers.items():
+                        self.send_header(rhk, rhv)
                     self.end_headers()
                     self.wfile.write(resp_body)
         except urllib.error.HTTPError as he:
@@ -1664,6 +1763,8 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
                         "id": req_id,
                         "tier": tier_id,
                         "model": model_name,
+                        "original_model": original_model_name,
+                        "router_category": route_res.get("category", "none"),
                         "node_name": removed.get("node_name", ""),
                         "target_host": removed.get("target_host", ""),
                         "user": user_label,
@@ -1683,7 +1784,7 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
 
         if path == "/health" or path == "":
-            self._send_json(200, {"status": "ok", "service": "sarrera-prometheus-discovery", "version": "1.9.1"})
+            self._send_json(200, {"status": "ok", "service": "sarrera-prometheus-discovery", "version": "1.10.0"})
             return
 
         if path.startswith("/v1/"):
@@ -1704,6 +1805,22 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
 
         if path == "/guardrails/presets":
             self._send_json(200, {"presets": list(guardrails.PRESET_PROFILES.values())})
+            return
+
+        if path == "/router/status":
+            with QOS_COND:
+                active_snap = list(ACTIVE_REQUESTS.values())
+            snap = smart_router.get_router_status_snapshot(
+                litellm_models=fetch_litellm_models(),
+                inv_hosts=get_cached_hosts_inventory().get("hosts") or [],
+                active_requests=active_snap,
+                qos_config=load_qos_config(),
+            )
+            self._send_json(200, snap)
+            return
+
+        if path == "/router/config":
+            self._send_json(200, smart_router.load_router_config())
             return
 
         if path == "/qos/status":
@@ -1789,6 +1906,11 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
         self._send_json(404, {
             "error": "Not found",
             "available_paths": [
+                "/router/status",
+                "/router/config",
+                "/router/preset",
+                "/router/test",
+                "/router/clear",
                 "/qos/status",
                 "/qos/config",
                 "/qos/simulate",
@@ -1908,6 +2030,95 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"status": "preset_applied", "preset_id": preset_id, "config": updated, "snapshot": guardrails.get_guardrails_status_snapshot()})
             except Exception as e:
                 self._send_json(400, {"error": str(e)})
+            return
+
+        if path == "/router/config":
+            updated = smart_router.save_router_config(body)
+            with QOS_COND:
+                active_snap = list(ACTIVE_REQUESTS.values())
+            snap = smart_router.get_router_status_snapshot(
+                litellm_models=get_cached_litellm_models(),
+                inv_hosts=get_cached_hosts_inventory().get("hosts") or [],
+                active_requests=active_snap,
+                qos_config=load_qos_config(),
+            )
+            self._send_json(200, {"status": "updated", "config": updated, "snapshot": snap})
+            return
+
+        if path == "/router/preset":
+            preset_id = str(body.get("preset_id") or "").strip()
+            try:
+                updated = smart_router.apply_router_preset(preset_id)
+                with QOS_COND:
+                    active_snap = list(ACTIVE_REQUESTS.values())
+                snap = smart_router.get_router_status_snapshot(
+                    litellm_models=get_cached_litellm_models(),
+                    inv_hosts=get_cached_hosts_inventory().get("hosts") or [],
+                    active_requests=active_snap,
+                    qos_config=load_qos_config(),
+                )
+                self._send_json(200, {"status": "preset_applied", "preset_id": preset_id, "config": updated, "snapshot": snap})
+            except Exception as e:
+                self._send_json(400, {"error": str(e)})
+            return
+
+        if path == "/router/test":
+            prompt_text = str(body.get("prompt") or "")
+            has_image = bool(body.get("has_image", False))
+            has_tools = bool(body.get("has_tools", False))
+            msg_content: object = prompt_text
+            if has_image:
+                msg_content = [
+                    {"type": "text", "text": prompt_text},
+                    {"type": "image_url", "image_url": {"url": "https://example.local/preview.png"}},
+                ]
+            test_body = {
+                "model": str(body.get("model") or "sarrera-auto").strip(),
+                "messages": [{"role": "user", "content": msg_content}],
+            }
+            if has_tools:
+                test_body["tools"] = [{"type": "function", "function": {"name": "query_db", "parameters": {}}}]
+
+            allowed_raw = body.get("allowed_models")
+            allowed_list = [str(m).strip() for m in allowed_raw if str(m).strip()] if isinstance(allowed_raw, list) else []
+            with QOS_COND:
+                active_snap = list(ACTIVE_REQUESTS.values())
+            force_llm = body.get("use_llm_classifier")
+            if force_llm is not None:
+                force_llm = bool(force_llm)
+            res = smart_router.route_inference_request(
+                body=test_body,
+                requested_model=test_body["model"],
+                tier_id=str(body.get("tier_id") or "tier-premium").strip(),
+                user_id=str(body.get("user_id") or "simulator").strip(),
+                user_email=str(body.get("user_email") or "").strip(),
+                allowed_models=allowed_list,
+                litellm_models=get_cached_litellm_models(),
+                inv_hosts=get_cached_hosts_inventory().get("hosts") or [],
+                active_requests=active_snap,
+                qos_config=load_qos_config(),
+                litellm_host=LITELLM_HOST,
+                litellm_key=LITELLM_KEY,
+                record_stats=bool(body.get("record_stats", False)),
+                override_mode=body.get("override_mode"),
+                override_strategy=body.get("override_strategy"),
+                force_llm_classifier=force_llm,
+            )
+            self._send_json(200, res)
+            return
+
+        if path == "/router/clear":
+            reset_counters = bool(body.get("reset_counters", False))
+            with QOS_COND:
+                active_snap = list(ACTIVE_REQUESTS.values())
+            smart_router.clear_router_history(reset_counters=reset_counters)
+            snap = smart_router.get_router_status_snapshot(
+                litellm_models=get_cached_litellm_models(),
+                inv_hosts=get_cached_hosts_inventory().get("hosts") or [],
+                active_requests=active_snap,
+                qos_config=load_qos_config(),
+            )
+            self._send_json(200, {"status": "cleared", "snapshot": snap})
             return
 
         if path == "/qos/config":

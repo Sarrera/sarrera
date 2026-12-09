@@ -59,8 +59,8 @@
         redir https://sarrera.github.io/sarrera/ 302
     }
 
-    # Sarrera Guardrails DLP & QoS Priority Queue Gatekeeper for Inference & Embeddings
-    @qos_completions path /v1/chat/completions /v1/completions /v1/embeddings /v1/responses
+    # Sarrera Guardrails DLP, Smart Model Router & QoS Priority Queue Gatekeeper
+    @qos_completions path /v1/models /v1/chat/completions /v1/completions /v1/embeddings /v1/responses
     handle @qos_completions {
         reverse_proxy discovery:8001 {
             flush_interval -1

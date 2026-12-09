@@ -4,6 +4,21 @@ All notable changes to the Sarrera Edge Gateway and Governance Platform are docu
 
 ---
 
+## [v1.10.0] — 2026-12-09
+
+### 🧭 Enhancements & New Features (MINOR)
+* **Smart Model Router (`services/discovery/router_engine.py`, `/admin/discovery/router/*`, `SmartRouterView`)** — [docs](../governance-rbac/smart-model-router.md):
+  * Added an intelligent **Smart Model Router** in the Sarrera inference pipeline (after Guardrails DLP and before QoS slot scheduling) that dynamically selects the best model for each request.
+  * **3 Selectable Routing Modes**:
+    * **Mode A (`auto_only`)**: Routes requests targeting the virtual model `sarrera-auto` (automatically exposed in `GET /v1/models` for Open WebUI, Continue, Cline, and Roo Code) while preserving explicit model choices.
+    * **Mode B (`override`)**: Evaluates and redirects all requests to the optimal model, respecting configurable `bypass_models`.
+    * **Mode C (`load_balance_only`)**: Bypasses prompt classification and balances traffic across healthy, least-busy models/nodes with VRAM-warm tie-breaking.
+  * **Hybrid Intent Classifier (Heuristic + Optional Local Mini-LLM)**: Sub-millisecond deterministic classification across **7 categories** (`vision_multimodal`, `tool_calling`, `coding_complex`, `reasoning_math`, `coding_simple`, `long_context`, `general_chat`) with optional local Mini-LLM disambiguation via LiteLLM or Ollama when heuristic confidence falls below threshold.
+  * **4 Optimization Strategies & RBAC Enforcement**: `balanced`, `quality_first`, `cost_speed`, and `vram_warm`, strictly honoring user `allowed_models`, tier minimums, and real-time node/VRAM telemetry.
+  * **Full Client Transparency**: Configurable SSE notification banner, ASCII-safe `X-Sarrera-Router-*` response headers, optional `metadata.sarrera_router` injection for Langfuse, and a 4-tab **Smart Model Router** portal section with a live candidate-scoring simulator and analytics dashboard.
+
+---
+
 ## [v1.9.1] — 2026-11-29
 
 ### 🧭 UI & Navigation Polish (PATCH)

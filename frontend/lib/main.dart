@@ -14,6 +14,7 @@ import 'features/telemetry/presentation/telemetry_view.dart';
 import 'features/nodes/presentation/nodes_view.dart';
 import 'features/certificates/presentation/certificates_view.dart';
 import 'features/capacity/presentation/capacity_view.dart';
+import 'features/router/presentation/smart_router_view.dart';
 import 'features/guardrails/presentation/guardrails_view.dart';
 
 /// Routes that require an administrator session.
@@ -24,6 +25,7 @@ const _adminRoutes = {
   '/telemetry',
   '/nodes',
   '/capacity',
+  '/router',
   '/guardrails',
   '/certificates',
 };
@@ -64,6 +66,20 @@ int guardrailsTabIndex(String? tab) {
     case 'history':
       return 3;
     case 'global':
+    default:
+      return 0;
+  }
+}
+
+int routerTabIndex(String? tab) {
+  switch (tab) {
+    case 'models':
+      return 1;
+    case 'playground':
+      return 2;
+    case 'history':
+      return 3;
+    case 'policy':
     default:
       return 0;
   }
@@ -156,6 +172,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/capacity',
             builder: (context, state) => const CapacityView(),
+          ),
+          GoRoute(
+            path: '/router',
+            builder: (context, state) => SmartRouterView(
+              selectedTab: routerTabIndex(state.uri.queryParameters['tab']),
+            ),
           ),
           GoRoute(
             path: '/guardrails',

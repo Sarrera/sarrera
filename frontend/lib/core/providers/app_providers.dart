@@ -11,6 +11,7 @@ import '../../features/users/data/group_repository.dart';
 import '../../features/nodes/domain/node_model.dart';
 import '../../features/nodes/data/node_repository.dart';
 import '../../features/guardrails/data/guardrails_repository.dart';
+import '../../features/router/data/router_repository.dart';
 
 enum UserRole { guest, developer, admin }
 
@@ -1309,6 +1310,98 @@ class GuardrailsStatusNotifier extends AsyncNotifier<Map<String, dynamic>> {
           scopeType: scopeType,
           targetId: targetId,
         );
+    if (res['snapshot'] is Map) {
+      state = AsyncValue.data((res['snapshot'] as Map).cast<String, dynamic>());
+    } else {
+      await silentRefresh();
+    }
+  }
+}
+
+// --- SMART MODEL ROUTER STATE ---
+final routerRepositoryProvider = Provider<RouterRepository>((ref) {
+  return RouterRepository();
+});
+
+final routerStatusProvider =
+    AsyncNotifierProvider<RouterStatusNotifier, Map<String, dynamic>>(() {
+  return RouterStatusNotifier();
+});
+
+class RouterStatusNotifier extends AsyncNotifier<Map<String, dynamic>> {
+  @override
+  Future<Map<String, dynamic>> build() async {
+    final auth = ref.watch(authProvider);
+    if (!auth.isAuthenticated) {
+      return const {};
+    }
+    return ref.watch(routerRepositoryProvider).getStatus();
+  }
+
+  Future<void> refresh() async {
+    state = const AsyncValue.loading();
+    state = await AsyncValue.guard(() => ref.read(routerRepositoryProvider).getStatus());
+  }
+
+  Future<void> silentRefresh() async {
+    try {
+      final data = await ref.read(routerRepositoryProvider).getStatus();
+      if (data.isNotEmpty) {
+        state = AsyncValue.data(data);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> updateConfig(Map<String, dynamic> patch) async {
+    final res = await ref.read(routerRepositoryProvider).updateConfig(patch);
+    if (res['snapshot'] is Map) {
+      state = AsyncValue.data((res['snapshot'] as Map).cast<String, dynamic>());
+    } else {
+      await silentRefresh();
+    }
+  }
+
+  Future<void> applyPreset(String presetId) async {
+    final res = await ref.read(routerRepositoryProvider).applyPreset(presetId);
+    if (res['snapshot'] is Map) {
+      state = AsyncValue.data((res['snapshot'] as Map).cast<String, dynamic>());
+    } else {
+      await silentRefresh();
+    }
+  }
+
+  Future<Map<String, dynamic>> testRouting({
+    required String prompt,
+    String model = 'sarrera-auto',
+    String tierId = 'tier-premium',
+    List<String> allowedModels = const [],
+    bool hasImage = false,
+    bool hasTools = false,
+    String? overrideMode,
+    String? overrideStrategy,
+    bool? useLlmClassifier,
+    bool recordStats = false,
+  }) async {
+    final res = await ref.read(routerRepositoryProvider).testRouting(
+          prompt: prompt,
+          model: model,
+          tierId: tierId,
+          allowedModels: allowedModels,
+          hasImage: hasImage,
+          hasTools: hasTools,
+          overrideMode: overrideMode,
+          overrideStrategy: overrideStrategy,
+          useLlmClassifier: useLlmClassifier,
+          recordStats: recordStats,
+        );
+    if (recordStats) {
+      await silentRefresh();
+    }
+    return res;
+  }
+
+  Future<void> clearHistory({bool resetCounters = false}) async {
+    final res = await ref.read(routerRepositoryProvider).clearHistory(resetCounters: resetCounters);
     if (res['snapshot'] is Map) {
       state = AsyncValue.data((res['snapshot'] as Map).cast<String, dynamic>());
     } else {

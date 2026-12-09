@@ -22,6 +22,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   static const _expandablePaths = {
     '/users',
     '/nodes',
+    '/router',
     '/guardrails',
     '/certificates',
   };
@@ -253,6 +254,46 @@ class _AppShellState extends ConsumerState<AppShell> {
                         activeIcon: Icons.speed,
                         isSelected: location.startsWith('/capacity'),
                         onTap: () => context.go('/capacity'),
+                      ),
+                      _ExpandableNavGroup(
+                        key: const ValueKey('nav_group_router'),
+                        title: 'Smart Model Router',
+                        icon: Icons.auto_awesome_outlined,
+                        activeIcon: Icons.auto_awesome,
+                        isActiveSection: location.startsWith('/router'),
+                        isExpanded: _expandedGroups.contains('/router'),
+                        onToggle: () => _toggleGroup('/router'),
+                        children: [
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_router_policy'),
+                            title: 'Modo & Estrategia',
+                            icon: Icons.tune,
+                            isSelected: location.startsWith('/router') &&
+                                (currentTab == null || currentTab == 'policy'),
+                            onTap: () => context.go('/router?tab=policy'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_router_models'),
+                            title: 'Modelos & Perfiles',
+                            icon: Icons.model_training_outlined,
+                            isSelected: location.startsWith('/router') && currentTab == 'models',
+                            onTap: () => context.go('/router?tab=models'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_router_playground'),
+                            title: 'Simulador en Vivo',
+                            icon: Icons.science_outlined,
+                            isSelected: location.startsWith('/router') && currentTab == 'playground',
+                            onTap: () => context.go('/router?tab=playground'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_router_history'),
+                            title: 'Analítica & Historial',
+                            icon: Icons.analytics_outlined,
+                            isSelected: location.startsWith('/router') && currentTab == 'history',
+                            onTap: () => context.go('/router?tab=history'),
+                          ),
+                        ],
                       ),
                       _ExpandableNavGroup(
                         key: const ValueKey('nav_group_guardrails'),
