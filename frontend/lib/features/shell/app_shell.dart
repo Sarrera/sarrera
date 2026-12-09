@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/providers/app_providers.dart';
+import '../../core/providers/preferences_provider.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../auth/presentation/account_security_dialog.dart';
@@ -57,6 +58,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     final location = routerState.matchedLocation;
     final currentTab = routerState.uri.queryParameters['tab'];
     final auth = ref.watch(authProvider);
+    final i18n = ref.watch(i18nProvider);
 
     _syncActiveGroup(location);
 
@@ -67,7 +69,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           // Sidebar
           Container(
             width: 260,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: AppTheme.surface,
               border: Border(right: BorderSide(color: AppTheme.surfaceBorder)),
             ),
@@ -102,7 +104,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                           children: [
                             Row(
                               children: [
-                                const Flexible(
+                                Flexible(
                                   child: Text(
                                     'Sarrera',
                                     overflow: TextOverflow.ellipsis,
@@ -125,7 +127,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                                       borderRadius: BorderRadius.circular(4),
                                       border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
                                     ),
-                                    child: const Text(
+                                    child: Text(
                                       ApiConstants.appVersion,
                                       style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: AppTheme.accent),
                                     ),
@@ -133,8 +135,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                                 ),
                               ],
                             ),
-                            const Text(
-                              'AI Inference Gateway',
+                            Text(
+                              i18n.t('brand.subtitle'),
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11,
@@ -147,7 +149,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                     ],
                   ),
                 ),
-                const Divider(color: AppTheme.surfaceBorder, height: 1),
+                Divider(color: AppTheme.surfaceBorder, height: 1),
                 const SizedBox(height: 16),
                 // Navigation Links
                 Expanded(
@@ -155,14 +157,14 @@ class _AppShellState extends ConsumerState<AppShell> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     children: [
                       _NavItem(
-                        title: 'Overview',
+                        title: i18n.t('nav.overview'),
                         icon: Icons.dashboard_outlined,
                         activeIcon: Icons.dashboard,
                         isSelected: location == '/admin' || location == '/admin/',
                         onTap: () => context.go('/admin'),
                       ),
                       _NavItem(
-                        title: 'Tiers & Quotas',
+                        title: i18n.t('nav.tiers'),
                         icon: Icons.layers_outlined,
                         activeIcon: Icons.layers,
                         isSelected: location.startsWith('/tiers'),
@@ -170,7 +172,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ),
                       _ExpandableNavGroup(
                         key: const ValueKey('nav_group_users'),
-                        title: 'Users & Keys',
+                        title: i18n.t('nav.users'),
                         icon: Icons.people_outline,
                         activeIcon: Icons.people,
                         isActiveSection: location.startsWith('/users'),
@@ -179,7 +181,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                         children: [
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_users_users'),
-                            title: 'Usuarios & Keys',
+                            title: i18n.t('nav.users.users'),
                             icon: Icons.people_alt_outlined,
                             isSelected: location.startsWith('/users') &&
                                 (currentTab == null || currentTab == 'users'),
@@ -187,21 +189,21 @@ class _AppShellState extends ConsumerState<AppShell> {
                           ),
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_users_groups'),
-                            title: 'Grupos & Empresas',
+                            title: i18n.t('nav.users.groups'),
                             icon: Icons.corporate_fare,
                             isSelected: location.startsWith('/users') && currentTab == 'groups',
                             onTap: () => context.go('/users?tab=groups'),
                           ),
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_users_billing'),
-                            title: 'Billing & Rollup (Langfuse)',
+                            title: i18n.t('nav.users.billing'),
                             icon: Icons.analytics_outlined,
                             isSelected: location.startsWith('/users') && currentTab == 'billing',
                             onTap: () => context.go('/users?tab=billing'),
                           ),
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_users_ldap'),
-                            title: 'AD / LDAP Directorios',
+                            title: i18n.t('nav.users.ldap'),
                             icon: Icons.dns_outlined,
                             isSelected: location.startsWith('/users') && currentTab == 'ldap',
                             onTap: () => context.go('/users?tab=ldap'),
@@ -209,7 +211,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                         ],
                       ),
                       _NavItem(
-                        title: 'Telemetry & Spend',
+                        title: i18n.t('nav.telemetry'),
                         icon: Icons.insights_outlined,
                         activeIcon: Icons.insights,
                         isSelected: location.startsWith('/telemetry'),
@@ -217,7 +219,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ),
                       _ExpandableNavGroup(
                         key: const ValueKey('nav_group_nodes'),
-                        title: 'Compute Nodes',
+                        title: i18n.t('nav.nodes'),
                         icon: Icons.memory_outlined,
                         activeIcon: Icons.memory,
                         isActiveSection: location.startsWith('/nodes'),
@@ -226,7 +228,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                         children: [
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_nodes_hosts'),
-                            title: 'Hosts & Modelos',
+                            title: i18n.t('nav.nodes.hosts'),
                             icon: Icons.computer_rounded,
                             isSelected: location.startsWith('/nodes') &&
                                 (currentTab == null || currentTab == 'hosts'),
@@ -234,14 +236,14 @@ class _AppShellState extends ConsumerState<AppShell> {
                           ),
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_nodes_routes'),
-                            title: 'Rutas & Balanceo LiteLLM',
+                            title: i18n.t('nav.nodes.routes'),
                             icon: Icons.alt_route_rounded,
                             isSelected: location.startsWith('/nodes') && currentTab == 'routes',
                             onTap: () => context.go('/nodes?tab=routes'),
                           ),
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_nodes_access'),
-                            title: 'Acceso a Nodos & Modelos',
+                            title: i18n.t('nav.nodes.access'),
                             icon: Icons.verified_user_outlined,
                             isSelected: location.startsWith('/nodes') && currentTab == 'access',
                             onTap: () => context.go('/nodes?tab=access'),
@@ -249,7 +251,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                         ],
                       ),
                       _NavItem(
-                        title: 'Capacity & Queues',
+                        title: i18n.t('nav.capacity'),
                         icon: Icons.speed_outlined,
                         activeIcon: Icons.speed,
                         isSelected: location.startsWith('/capacity'),
@@ -257,7 +259,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ),
                       _ExpandableNavGroup(
                         key: const ValueKey('nav_group_router'),
-                        title: 'Smart Model Router',
+                        title: i18n.t('nav.router'),
                         icon: Icons.auto_awesome_outlined,
                         activeIcon: Icons.auto_awesome,
                         isActiveSection: location.startsWith('/router'),
@@ -266,7 +268,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                         children: [
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_router_policy'),
-                            title: 'Modo & Estrategia',
+                            title: i18n.t('nav.router.policy'),
                             icon: Icons.tune,
                             isSelected: location.startsWith('/router') &&
                                 (currentTab == null || currentTab == 'policy'),
@@ -274,21 +276,21 @@ class _AppShellState extends ConsumerState<AppShell> {
                           ),
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_router_models'),
-                            title: 'Modelos & Perfiles',
+                            title: i18n.t('nav.router.models'),
                             icon: Icons.model_training_outlined,
                             isSelected: location.startsWith('/router') && currentTab == 'models',
                             onTap: () => context.go('/router?tab=models'),
                           ),
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_router_playground'),
-                            title: 'Simulador en Vivo',
+                            title: i18n.t('nav.router.playground'),
                             icon: Icons.science_outlined,
                             isSelected: location.startsWith('/router') && currentTab == 'playground',
                             onTap: () => context.go('/router?tab=playground'),
                           ),
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_router_history'),
-                            title: 'Analítica & Historial',
+                            title: i18n.t('nav.router.history'),
                             icon: Icons.analytics_outlined,
                             isSelected: location.startsWith('/router') && currentTab == 'history',
                             onTap: () => context.go('/router?tab=history'),
@@ -297,7 +299,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ),
                       _ExpandableNavGroup(
                         key: const ValueKey('nav_group_guardrails'),
-                        title: 'Guardrails & DLP',
+                        title: i18n.t('nav.guardrails'),
                         icon: Icons.policy_outlined,
                         activeIcon: Icons.policy,
                         isActiveSection: location.startsWith('/guardrails'),
@@ -306,7 +308,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                         children: [
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_guardrails_global'),
-                            title: 'Política Global',
+                            title: i18n.t('nav.guardrails.global'),
                             icon: Icons.public,
                             isSelected: location.startsWith('/guardrails') &&
                                 (currentTab == null || currentTab == 'global'),
@@ -314,21 +316,21 @@ class _AppShellState extends ConsumerState<AppShell> {
                           ),
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_guardrails_scoped'),
-                            title: 'Grupos & Usuarios',
+                            title: i18n.t('nav.guardrails.scoped'),
                             icon: Icons.groups_outlined,
                             isSelected: location.startsWith('/guardrails') && currentTab == 'scoped',
                             onTap: () => context.go('/guardrails?tab=scoped'),
                           ),
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_guardrails_playground'),
-                            title: 'Probador en Vivo',
+                            title: i18n.t('nav.guardrails.playground'),
                             icon: Icons.science_outlined,
                             isSelected: location.startsWith('/guardrails') && currentTab == 'playground',
                             onTap: () => context.go('/guardrails?tab=playground'),
                           ),
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_guardrails_history'),
-                            title: 'Incidentes',
+                            title: i18n.t('nav.guardrails.history'),
                             icon: Icons.history_outlined,
                             isSelected: location.startsWith('/guardrails') && currentTab == 'history',
                             onTap: () => context.go('/guardrails?tab=history'),
@@ -337,7 +339,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ),
                       _ExpandableNavGroup(
                         key: const ValueKey('nav_group_certificates'),
-                        title: 'Security & EU Compliance',
+                        title: i18n.t('nav.compliance'),
                         icon: Icons.verified_user_outlined,
                         activeIcon: Icons.verified_user,
                         isActiveSection: location.startsWith('/certificates'),
@@ -346,7 +348,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                         children: [
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_certificates_frameworks'),
-                            title: 'Políticas & Marcos UE',
+                            title: i18n.t('nav.compliance.frameworks'),
                             icon: Icons.tune,
                             isSelected: location.startsWith('/certificates') &&
                                 (currentTab == null || currentTab == 'frameworks'),
@@ -354,32 +356,40 @@ class _AppShellState extends ConsumerState<AppShell> {
                           ),
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_certificates_siem'),
-                            title: 'SIEM SHA-256 & NIS2',
+                            title: i18n.t('nav.compliance.siem'),
                             icon: Icons.fact_check_outlined,
                             isSelected: location.startsWith('/certificates') && currentTab == 'siem',
                             onTap: () => context.go('/certificates?tab=siem'),
                           ),
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_certificates_sbom'),
-                            title: 'SBOM (CRA) & Backup',
+                            title: i18n.t('nav.compliance.sbom'),
                             icon: Icons.inventory_2_outlined,
                             isSelected: location.startsWith('/certificates') && currentTab == 'sbom',
                             onTap: () => context.go('/certificates?tab=sbom'),
                           ),
                           _SubNavEntry(
                             key: const ValueKey('nav_sub_certificates_tls'),
-                            title: 'Certificados TLS & PKI',
+                            title: i18n.t('nav.compliance.tls'),
                             icon: Icons.lock_outline,
                             isSelected: location.startsWith('/certificates') && currentTab == 'tls',
                             onTap: () => context.go('/certificates?tab=tls'),
                           ),
                         ],
                       ),
+                      _NavItem(
+                        key: const ValueKey('nav_item_settings'),
+                        title: i18n.t('nav.settings'),
+                        icon: Icons.settings_outlined,
+                        activeIcon: Icons.settings,
+                        isSelected: location.startsWith('/settings'),
+                        onTap: () => context.go('/settings'),
+                      ),
                       const SizedBox(height: 24),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         child: Text(
-                          'PLATFORM SERVICES',
+                          i18n.t('nav.platform_services'),
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
@@ -439,7 +449,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 // Footer / Admin Status
                 Container(
                   padding: const EdgeInsets.all(16),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: AppTheme.background,
                     border: Border(top: BorderSide(color: AppTheme.surfaceBorder)),
                   ),
@@ -459,12 +469,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              auth.isAuthenticated ? 'Admin (${auth.userId ?? "admin"})' : 'Guest / Read-Only',
+                              auth.isAuthenticated ? 'Admin (${auth.userId ?? "admin"})' : i18n.t('footer.guest'),
                               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                             ),
                             if (auth.isAuthenticated)
                               Text(
-                                auth.mfaEnabled ? 'MFA Google Auth: Activo' : 'MFA: No activado',
+                                auth.mfaEnabled ? i18n.t('footer.mfa_on') : i18n.t('footer.mfa_off'),
                                 style: TextStyle(
                                   fontSize: 10,
                                   color: auth.mfaEnabled ? AppTheme.success : AppTheme.textMuted,
@@ -480,7 +490,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                             size: 18,
                             color: auth.mfaEnabled ? AppTheme.success : AppTheme.secondary,
                           ),
-                          tooltip: 'Seguridad y MFA (Google Authenticator)',
+                          tooltip: i18n.t('footer.security_tooltip'),
                           onPressed: () => AccountSecurityDialog.show(context),
                         ),
                       IconButton(
@@ -489,7 +499,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                           size: 18,
                           color: AppTheme.textSecondary,
                         ),
-                        tooltip: auth.isAuthenticated ? 'Sign Out' : 'Sign In as Admin',
+                        tooltip: auth.isAuthenticated ? i18n.t('topbar.sign_out') : i18n.t('footer.sign_in_tooltip'),
                         onPressed: () {
                           if (auth.isAuthenticated) {
                             ref.read(authProvider.notifier).logout();
@@ -523,11 +533,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                         border: Border.all(color: AppTheme.success.withValues(alpha: 0.4)),
                       ),
                       child: Row(
-                        children: const [
+                        children: [
                           Icon(Icons.lock, size: 12, color: AppTheme.success),
-                          SizedBox(width: 6),
+                          const SizedBox(width: 6),
                           Text(
-                            'HTTPS · Caddy Reverse Proxy Active',
+                            i18n.t('topbar.https_badge'),
                             style: TextStyle(
                               fontSize: 11,
                               color: AppTheme.success,
@@ -542,8 +552,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                 actions: [
                   TextButton.icon(
                     onPressed: () => context.go('/'),
-                    icon: const Icon(Icons.home_outlined, size: 16, color: AppTheme.textSecondary),
-                    label: const Text('Landing Page', style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                    icon: Icon(Icons.home_outlined, size: 16, color: AppTheme.textSecondary),
+                    label: Text(i18n.t('topbar.landing'), style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
                   ),
                   const SizedBox(width: 8),
                   if (!auth.isAuthenticated)
@@ -552,7 +562,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       child: ElevatedButton.icon(
                         onPressed: () => context.go('/login'),
                         icon: const Icon(Icons.security, size: 16),
-                        label: const Text('Admin Sign In'),
+                        label: Text(i18n.t('topbar.admin_sign_in')),
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         ),
@@ -569,7 +579,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                           color: auth.mfaEnabled ? AppTheme.success : AppTheme.secondary,
                         ),
                         label: Text(
-                          auth.mfaEnabled ? 'MFA Activo' : 'Activar MFA (2FA)',
+                          auth.mfaEnabled ? i18n.t('topbar.mfa_active') : i18n.t('topbar.mfa_enable'),
                           style: const TextStyle(fontSize: 12),
                         ),
                         style: OutlinedButton.styleFrom(
@@ -585,7 +595,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                           context.go('/');
                         },
                         icon: const Icon(Icons.logout, size: 16),
-                        label: const Text('Sign Out'),
+                        label: Text(i18n.t('topbar.sign_out')),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         ),
@@ -593,8 +603,18 @@ class _AppShellState extends ConsumerState<AppShell> {
                     ),
                   ],
                   IconButton(
+                    key: const ValueKey('topbar_settings_gear'),
+                    icon: Icon(
+                      location.startsWith('/settings') ? Icons.settings : Icons.settings_outlined,
+                      size: 20,
+                      color: location.startsWith('/settings') ? AppTheme.primary : AppTheme.textSecondary,
+                    ),
+                    tooltip: i18n.t('topbar.settings_tooltip'),
+                    onPressed: () => context.go('/settings'),
+                  ),
+                  IconButton(
                     icon: const Icon(Icons.help_outline, size: 20),
-                    tooltip: 'Open GitHub Pages Documentation',
+                    tooltip: i18n.t('topbar.docs_tooltip'),
                     onPressed: () => html.window.open(ApiConstants.docsUrl, '_blank'),
                   ),
                   const SizedBox(width: 8),
@@ -618,6 +638,7 @@ class _NavItem extends StatelessWidget {
   final VoidCallback onTap;
 
   const _NavItem({
+    super.key,
     required this.title,
     required this.icon,
     required this.activeIcon,
@@ -777,7 +798,7 @@ class _ExpandableNavGroup extends StatelessWidget {
                   ? Container(
                       margin: const EdgeInsets.only(left: 20, top: 4, bottom: 4),
                       padding: const EdgeInsets.only(left: 8),
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         border: Border(
                           left: BorderSide(color: AppTheme.surfaceBorder, width: 1.5),
                         ),
@@ -874,10 +895,10 @@ class _ExternalLinkItem extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
               ),
-              const Icon(Icons.north_east, size: 12, color: AppTheme.textMuted),
+              Icon(Icons.north_east, size: 12, color: AppTheme.textMuted),
             ],
           ),
         ),

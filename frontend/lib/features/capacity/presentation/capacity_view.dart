@@ -17,7 +17,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
   bool _isSimulating = false;
   bool _isSaving = false;
 
-  static const Map<String, Map<String, dynamic>> _policyCatalog = {
+  static Map<String, Map<String, dynamic>> get _policyCatalog => {
     'queue_notify': {
       'title': 'Cola Prioritaria + Aviso al Cliente (SSE)',
       'badge': 'RECOMENDADO',
@@ -149,7 +149,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
       await ref.read(qosStatusProvider.notifier).simulateBurst(durationSec: 14);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
               '🚀 Ráfaga de 8 peticiones lanzada (Basic + Standard + Premium VIP). Observa en vivo el uso de máquinas y la prioridad en cola.',
             ),
@@ -200,7 +200,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                 children: [
                   Text(
                     label,
-                    style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+                    style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
                   ),
                   const SizedBox(height: 18),
                   const Text(
@@ -297,7 +297,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                       'Avisar al cliente final cuando entra en cola (SSE)',
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                     ),
-                    subtitle: const Text(
+                    subtitle: Text(
                       'Envía mensajes de posición en cola y asignación de máquina a Open WebUI / IDEs.',
                       style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
                     ),
@@ -577,7 +577,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                       totalQueued > 0
                                           ? '⚠️ Máquinas al 100% — Gestionando $totalQueued peticiones en cola según política activa (${_policyCatalog[activeMode]?['title'] ?? activeMode})'
                                           : '✅ Capacidad disponible — $freeSlots de $totalSlots slots de inferencia libres en $reachableNodes/$totalNodes máquinas activas',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 13,
                                         color: AppTheme.textPrimary,
                                         fontWeight: FontWeight.w500,
@@ -676,7 +676,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Column(
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
@@ -759,7 +759,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                   const SizedBox(height: 12),
                                   Text(
                                     meta['title'] as String,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.bold,
                                       color: AppTheme.textPrimary,
@@ -768,7 +768,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                   const SizedBox(height: 6),
                                   Text(
                                     meta['description'] as String,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12,
                                       color: AppTheme.textSecondary,
                                       height: 1.35,
@@ -805,7 +805,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                               onChanged: (v) => _toggleFeatureFlag('enable_tier_priority', v),
                             ),
                             const SizedBox(width: 6),
-                            const Column(
+                            Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
@@ -829,7 +829,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                               onChanged: (v) => _toggleFeatureFlag('notify_client_on_queue', v),
                             ),
                             const SizedBox(width: 6),
-                            const Column(
+                            Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
@@ -853,7 +853,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                               onChanged: (v) => _toggleFeatureFlag('enable_overflow_fallback', v),
                             ),
                             const SizedBox(width: 6),
-                            const Column(
+                            Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
@@ -882,7 +882,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Ajusta con [-] / [+] cuántas inferencias simultáneas (slots) puede ejecutar cada máquina antes de encolar o desbordar.',
                     style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
                   ),
@@ -948,7 +948,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                             ),
                                             Text(
                                               '$host · $role',
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 11,
                                                 color: AppTheme.textMuted,
                                               ),
@@ -991,7 +991,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                     ),
                                     Row(
                                       children: [
-                                        const Text(
+                                        Text(
                                           'Capacidad Máx:',
                                           style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
                                         ),
@@ -1041,11 +1041,11 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                   children: [
                                     Text(
                                       'Caudal RPM: $rpmCap req/min',
-                                      style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                                      style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                                     ),
                                     Text(
                                       latency != null ? 'Latencia: ${latency}ms' : 'Sin ping',
-                                      style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                                      style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                                     ),
                                   ],
                                 ),
@@ -1064,7 +1064,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                         ),
                                         child: Text(
                                           'VRAM: $rmName',
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 10,
                                             color: AppTheme.primaryLight,
                                             fontWeight: FontWeight.w600,
@@ -1076,9 +1076,9 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                 ],
                                 if (activeReqsOnNode.isNotEmpty) ...[
                                   const SizedBox(height: 12),
-                                  const Divider(height: 1, color: AppTheme.surfaceBorder),
+                                  Divider(height: 1, color: AppTheme.surfaceBorder),
                                   const SizedBox(height: 8),
-                                  const Text(
+                                  Text(
                                     'Ejecutando ahora mismo:',
                                     style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textSecondary),
                                   ),
@@ -1106,7 +1106,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                           ),
                                           Text(
                                             '${rElapsed}s',
-                                            style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                                            style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
                                           ),
                                         ],
                                       ),
@@ -1131,7 +1131,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Cada Tier dispone de su propio cupo de concurrencia, peso de prioridad en cola y política de espera personalizable.',
                     style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
                   ),
@@ -1197,7 +1197,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                       ),
                                       child: Text(
                                         'Prioridad QoS: $prio',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.bold,
                                           color: AppTheme.textSecondary,
@@ -1242,16 +1242,16 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                 const SizedBox(height: 14),
                                 Text(
                                   'Política: ${_policyCatalog[pol]?['title'] ?? pol}',
-                                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                                 ),
                                 Text(
                                   'Fallback: ${fb.isEmpty ? "Desactivado" : fb}',
-                                  style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                                  style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                                 ),
                                 const SizedBox(height: 10),
                                 Text(
                                   'Histórico: ${stats['completed'] ?? 0} OK · ${stats['queued'] ?? 0} Encoladas · ${stats['overflowed'] ?? 0} Fallback · ${stats['rejected'] ?? 0} 429',
-                                  style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                                  style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
                                 ),
                                 const SizedBox(height: 14),
                                 SizedBox(
@@ -1298,7 +1298,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    const Row(
+                                    Row(
                                       children: [
                                         Icon(Icons.queue_play_next, color: AppTheme.warning, size: 20),
                                         SizedBox(width: 8),
@@ -1335,7 +1335,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                       color: AppTheme.background,
                                       borderRadius: BorderRadius.circular(10),
                                     ),
-                                    child: const Column(
+                                    child: Column(
                                       children: [
                                         Icon(Icons.check_circle_outline, color: AppTheme.success, size: 28),
                                         SizedBox(height: 8),
@@ -1413,7 +1413,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                           ),
                                           Text(
                                             '⏳ ${qWait}s',
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 12,
                                               color: AppTheme.warning,
@@ -1442,7 +1442,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    const Row(
+                                    Row(
                                       children: [
                                         Icon(Icons.history, color: AppTheme.primaryLight, size: 20),
                                         SizedBox(width: 8),
@@ -1468,7 +1468,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
                                       color: AppTheme.background,
                                       borderRadius: BorderRadius.circular(10),
                                     ),
-                                    child: const Text(
+                                    child: Text(
                                       'Aún no se han registrado eventos de saturación o encolado en esta sesión.',
                                       style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                                       textAlign: TextAlign.center,
@@ -1598,7 +1598,7 @@ class _MiniKpiBox extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
                     color: AppTheme.textMuted,
@@ -1607,7 +1607,7 @@ class _MiniKpiBox extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   value,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
                     color: AppTheme.textPrimary,
@@ -1616,7 +1616,7 @@ class _MiniKpiBox extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                  style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                   overflow: TextOverflow.ellipsis,
                 ),
               ],

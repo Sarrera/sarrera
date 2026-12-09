@@ -33,7 +33,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
   Map<String, dynamic>? _globalDraft;
   int _lastConfigUpdatedAt = -1;
 
-  static const Map<String, Map<String, dynamic>> _actionMeta = {
+  static Map<String, Map<String, dynamic>> get _actionMeta => {
     'block': {
       'label': 'Bloquear (BLOCK)',
       'short': 'BLOQUEAR',
@@ -152,7 +152,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
       });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('✅ Política Global Guardrails & DLP guardada y aplicada en caliente.'),
             backgroundColor: AppTheme.success,
           ),
@@ -172,7 +172,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
   Future<void> _runPlaygroundTest() async {
     if (_promptCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Escribe o selecciona un prompt de prueba primero.'),
           backgroundColor: AppTheme.warning,
         ),
@@ -263,7 +263,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                         scopeType == 'group'
                             ? 'Selecciona un Grupo existente o escribe su ID:'
                             : 'Selecciona un Usuario existente o escribe su User ID / Email:',
-                        style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                       ),
                       const SizedBox(height: 8),
                       if (scopeType == 'group' && groups.isNotEmpty)
@@ -327,7 +327,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                       activeThumbColor: AppTheme.success,
                       onChanged: (v) => setDialogState(() => draft['enabled'] = v),
                     ),
-                    const Divider(color: AppTheme.surfaceBorder),
+                    Divider(color: AppTheme.surfaceBorder),
                     _PolicyRuleEditorBody(
                       policy: draft,
                       catalog: catalog,
@@ -346,7 +346,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                 onPressed: () {
                   if (targetCtrl.text.trim().isEmpty) {
                     ScaffoldMessenger.of(ctx).showSnackBar(
-                      const SnackBar(
+                      SnackBar(
                         content: Text('Indica el ID del grupo o usuario.'),
                         backgroundColor: AppTheme.warning,
                       ),
@@ -408,7 +408,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline, color: AppTheme.error, size: 42),
+              Icon(Icons.error_outline, color: AppTheme.error, size: 42),
               const SizedBox(height: 12),
               Text('Error cargando Guardrails & DLP: $err'),
               const SizedBox(height: 12),
@@ -470,7 +470,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                       children: [
                         Row(
                           children: [
-                            const Text(
+                            Text(
                               'Guardrails & Prompt DLP',
                               style: TextStyle(
                                 fontSize: 22,
@@ -515,7 +515,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                           ],
                         ),
                         const SizedBox(height: 2),
-                        const Text(
+                        Text(
                           'Inspección pre-inferencia en tiempo real (<2 ms) sobre IDEs y Open WebUI antes de llegar a LiteLLM, Ollama o Langfuse.',
                           style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                         ),
@@ -645,7 +645,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.surface,
-        title: const Row(
+        title: Row(
           children: [
             Icon(Icons.code, color: AppTheme.secondary),
             SizedBox(width: 10),
@@ -658,7 +658,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Copia este JSON para respaldar o compartir tus reglas entre entornos, o pega un JSON modificado y pulsa "Importar y Aplicar".',
                 style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
               ),
@@ -683,7 +683,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
             onPressed: () {
               Clipboard.setData(ClipboardData(text: jsonCtrl.text));
               ScaffoldMessenger.of(ctx).showSnackBar(
-                const SnackBar(content: Text('📋 JSON copiado al portapapeles'), backgroundColor: AppTheme.success),
+                SnackBar(content: Text('📋 JSON copiado al portapapeles'), backgroundColor: AppTheme.success),
               );
             },
             icon: const Icon(Icons.copy, size: 15),
@@ -724,7 +724,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
         setState(() => _globalDraft = null);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text('✅ Política importada desde JSON y aplicada.'),
               backgroundColor: AppTheme.success,
             ),
@@ -781,7 +781,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                         globalEnabled
                             ? 'Política Global ACTIVA — Aplicada a todos los programadores'
                             : 'Política Global DESACTIVADA — Modo Delegado por Usuario / Grupo',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
                           color: AppTheme.textPrimary,
@@ -792,7 +792,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                         globalEnabled
                             ? 'Regla de precedencia: mientras la Política Global esté activa, las políticas individuales de Usuarios y Grupos NO se aplican.'
                             : 'Regla de precedencia: al estar desactivada la global, se evalúa primero la política del Usuario y, si no tiene, la de su Grupo.',
-                        style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                       ),
                     ],
                   ),
@@ -821,7 +821,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
                       Icon(Icons.cloud_done_outlined, size: 18, color: AppTheme.secondary),
                       SizedBox(width: 8),
@@ -832,7 +832,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Aplica un paquete completo basado en los perfiles publicados por Cloudflare Zero Trust DLP y Cloudflare AI Gateway Guardrails (P1 + S1–S14), y después ajústalo regla a regla en el editor.',
                     style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
                   ),
@@ -884,7 +884,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                               const SizedBox(height: 4),
                               Text(
                                 pdesc,
-                                style: const TextStyle(fontSize: 10.5, color: AppTheme.textSecondary),
+                                style: TextStyle(fontSize: 10.5, color: AppTheme.textSecondary),
                               ),
                             ],
                           ),
@@ -936,7 +936,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                     ),
                   ],
                 ),
-                const Divider(color: AppTheme.surfaceBorder, height: 24),
+                Divider(color: AppTheme.surfaceBorder, height: 24),
                 _PolicyRuleEditorBody(
                   policy: draft,
                   catalog: catalog,
@@ -1001,7 +1001,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                     globalEnabled
                         ? 'POLÍTICA GLOBAL ACTIVA: las reglas de Grupos y Usuarios están temporalmente ANULADAS. Puedes dejarlas configuradas aquí y entrarán en vigor en cuanto desactives la Política Global.'
                         : 'MODO DELEGADO ACTIVO: se evalúa primero la política del Usuario (si existe y está activa) y, en su defecto, la política de su Grupo de Usuarios.',
-                    style: const TextStyle(fontSize: 12.5, color: AppTheme.textPrimary),
+                    style: TextStyle(fontSize: 12.5, color: AppTheme.textPrimary),
                   ),
                 ),
               ],
@@ -1012,7 +1012,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
           // GROUP POLICIES SECTION
           Row(
             children: [
-              const Icon(Icons.groups_outlined, color: AppTheme.secondary, size: 20),
+              Icon(Icons.groups_outlined, color: AppTheme.secondary, size: 20),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
@@ -1059,7 +1059,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
           // USER POLICIES SECTION
           Row(
             children: [
-              const Icon(Icons.person_outline, color: AppTheme.accent, size: 20),
+              Icon(Icons.person_outline, color: AppTheme.accent, size: 20),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
@@ -1116,7 +1116,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppTheme.surfaceBorder),
       ),
-      child: Text(msg, style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+      child: Text(msg, style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
     );
   }
 
@@ -1186,7 +1186,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                           color: AppTheme.warning.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        child: const Text(
+                        child: Text(
                           'ANULADA POR GLOBAL',
                           style: TextStyle(
                             fontSize: 10,
@@ -1200,7 +1200,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                 const SizedBox(height: 4),
                 Text(
                   '$activeRulesCount detectores activos · $kwCount palabras prohibidas · $rxCount regex personalizadas',
-                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
               ],
             ),
@@ -1237,7 +1237,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
           ),
           IconButton(
             tooltip: 'Eliminar política',
-            icon: const Icon(Icons.delete_outline, size: 18, color: AppTheme.error),
+            icon: Icon(Icons.delete_outline, size: 18, color: AppTheme.error),
             onPressed: () async {
               if (scopeType == 'group') {
                 await ref.read(guardrailsStatusProvider.notifier).deleteGroupPolicy(targetId);
@@ -1317,7 +1317,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                   globalEnabled
                       ? 'Actualmente la Política Global está ACTIVA, por lo que cualquier prueba evaluará la Política Global.'
                       : 'Modo Delegado activo: indica un Usuario y/o Grupo para probar exactamente qué política se resuelve (Usuario > Grupo).',
-                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
                 const SizedBox(height: 14),
                 Row(
@@ -1369,7 +1369,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                   runSpacing: 8,
                   children: samples.map((s) {
                     return ActionChip(
-                      avatar: const Icon(Icons.bolt, size: 14, color: AppTheme.secondary),
+                      avatar: Icon(Icons.bolt, size: 14, color: AppTheme.secondary),
                       label: Text(s['label']!, style: const TextStyle(fontSize: 11.5)),
                       onPressed: () {
                         setState(() {
@@ -1396,7 +1396,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                       value: _testRecordStats,
                       onChanged: (v) => setState(() => _testRecordStats = v ?? false),
                     ),
-                    const Text(
+                    Text(
                       'Registrar resultado en Historial DLP y cadena SIEM SHA-256',
                       style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                     ),
@@ -1471,7 +1471,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
               const Spacer(),
               Text(
                 'Latencia: $latency ms · ${findings.length} hallazgo(s)',
-                style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
               ),
             ],
           ),
@@ -1485,12 +1485,12 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: AppTheme.error.withValues(alpha: 0.4)),
               ),
-              child: Text(blockMsg, style: const TextStyle(fontSize: 12.5, color: AppTheme.textPrimary)),
+              child: Text(blockMsg, style: TextStyle(fontSize: 12.5, color: AppTheme.textPrimary)),
             ),
           ],
           if (decision == 'redact' && redactedPrompt.isNotEmpty) ...[
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'Prompt anonimizado que recibiría el LLM:',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.warning),
             ),
@@ -1511,7 +1511,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
           ],
           if (findings.isNotEmpty) ...[
             const SizedBox(height: 14),
-            const Text(
+            Text(
               'Entidades Detectadas (muestra ofuscada):',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.textSecondary),
             ),
@@ -1567,7 +1567,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
                 'Registro de Bloqueos, Anonimizaciones y Alertas DLP (sin almacenar datos en claro)',
                 style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
@@ -1587,7 +1587,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
             const SizedBox(width: 8),
             OutlinedButton.icon(
               onPressed: () => ref.read(guardrailsStatusProvider.notifier).clearHistory(resetCounters: true),
-              icon: const Icon(Icons.restart_alt, size: 15, color: AppTheme.warning),
+              icon: Icon(Icons.restart_alt, size: 15, color: AppTheme.warning),
               label: const Text('Resetear KPIs'),
             ),
           ],
@@ -1603,7 +1603,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: AppTheme.surfaceBorder),
                   ),
-                  child: const Text(
+                  child: Text(
                     'No se han registrado incidentes DLP todavía. Usa el "Probador en Vivo" (marcando registrar) o envía una petición por /v1/chat/completions.',
                     style: TextStyle(color: AppTheme.textMuted, fontSize: 13),
                   ),
@@ -1656,25 +1656,25 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
                               const SizedBox(width: 8),
                               Text(
                                 '· ${item['scope_label'] ?? ''} · modelo ${item['model'] ?? ''}',
-                                style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                               ),
                               const Spacer(),
                               Text(
                                 '$timeStr · ${item['latency_ms'] ?? 0} ms',
-                                style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                                style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
                               ),
                             ],
                           ),
                           const SizedBox(height: 6),
                           Text(
                             'Reglas: $rules',
-                            style: const TextStyle(fontSize: 12, color: AppTheme.textPrimary),
+                            style: TextStyle(fontSize: 12, color: AppTheme.textPrimary),
                           ),
                           if (previews.isNotEmpty) ...[
                             const SizedBox(height: 4),
                             Text(
                               'Muestras ofuscadas: $previews',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: 'monospace',
                                 fontSize: 11,
                                 color: AppTheme.textMuted,
@@ -1730,7 +1730,7 @@ class _KpiCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+                Text(title, style: TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
                 const SizedBox(height: 2),
                 Text(
                   value,
@@ -1844,7 +1844,7 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
                     const SizedBox(height: 4),
                     Text(
                       meta['desc'] as String,
-                      style: const TextStyle(fontSize: 10.5, color: AppTheme.textSecondary),
+                      style: TextStyle(fontSize: 10.5, color: AppTheme.textSecondary),
                     ),
                   ],
                 ),
@@ -1903,7 +1903,7 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
                 padding: const EdgeInsets.only(top: 10, bottom: 6),
                 child: Text(
                   catEntry.key.toUpperCase(),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 0.6,
@@ -1969,7 +1969,7 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
                                 if (compliance.isNotEmpty)
                                   Text(
                                     compliance,
-                                    style: const TextStyle(fontSize: 10, color: AppTheme.secondary),
+                                    style: TextStyle(fontSize: 10, color: AppTheme.secondary),
                                   ),
                                 if (hasTuning)
                                   Container(
@@ -1992,7 +1992,7 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
                                               if (extraKws > 0) '+$extraKws kw',
                                               if (excCount > 0) '$excCount exc',
                                             ].join(' · '),
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 9.5,
                                         fontWeight: FontWeight.bold,
                                         color: AppTheme.accent,
@@ -2003,7 +2003,7 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
                             ),
                             Text(
                               rule['description'].toString(),
-                              style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                              style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                             ),
                           ],
                         ),
@@ -2058,11 +2058,11 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
         }),
 
         const SizedBox(height: 16),
-        const Divider(color: AppTheme.surfaceBorder),
+        Divider(color: AppTheme.surfaceBorder),
         const SizedBox(height: 10),
 
         // Custom Keywords
-        const Text(
+        Text(
           'PALABRAS / PROYECTOS / CLIENTES PROHIBIDOS (LISTA NEGRA)',
           style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primaryLight),
         ),
@@ -2110,7 +2110,7 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
         // Custom Rules Studio (Create, Edit in-place, Toggle, Live Test, Delete)
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
                 'REGLAS PERSONALIZADAS (REGEX, PALABRAS CLAVE, UMBRAL Y EXCEPCIONES)',
                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primaryLight),
@@ -2136,7 +2136,7 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: AppTheme.surfaceBorder),
             ),
-            child: const Text(
+            child: Text(
               'No hay reglas personalizadas todavía. Pulsa "Crear Regla Personalizada" para definir patrones regex, palabras clave, umbrales de coincidencias y probarlos en vivo.',
               style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
             ),
@@ -2189,19 +2189,19 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
                             ),
                             Text(
                               '[${rx['action']}]${rxMin > 1 ? ' · Umbral ≥$rxMin' : ''}',
-                              style: const TextStyle(fontSize: 10.5, color: AppTheme.secondary),
+                              style: TextStyle(fontSize: 10.5, color: AppTheme.secondary),
                             ),
                           ],
                         ),
                         if ((rx['pattern'] ?? '').toString().isNotEmpty)
                           Text(
                             'Regex: ${rx['pattern']}',
-                            style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: AppTheme.textSecondary),
+                            style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: AppTheme.textSecondary),
                           ),
                         if (rxKws.isNotEmpty)
                           Text(
                             'Keywords: $rxKws',
-                            style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                            style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                           ),
                       ],
                     ),
@@ -2218,7 +2218,7 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
                   ),
                   IconButton(
                     tooltip: 'Eliminar regla',
-                    icon: const Icon(Icons.delete_outline, size: 16, color: AppTheme.error),
+                    icon: Icon(Icons.delete_outline, size: 16, color: AppTheme.error),
                     onPressed: () {
                       final next = List<Map<String, dynamic>>.from(customRegex)..removeAt(idx);
                       policy['custom_regex'] = next;
@@ -2232,7 +2232,7 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
 
         const SizedBox(height: 16),
         // Allowlist
-        const Text(
+        Text(
           'EXCLUSIONES PERMITIDAS (ALLOWLIST — dominios / IPs ignorados)',
           style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primaryLight),
         ),
@@ -2328,7 +2328,7 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
           backgroundColor: AppTheme.surface,
           title: Row(
             children: [
-              const Icon(Icons.tune, color: AppTheme.accent),
+              Icon(Icons.tune, color: AppTheme.accent),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -2346,7 +2346,7 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
                 children: [
                   Text(
                     'ID: $rid · ${ruleCatalogItem['description']}',
-                    style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+                    style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -2600,7 +2600,7 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
             backgroundColor: AppTheme.surface,
             title: Row(
               children: [
-                const Icon(Icons.rule_folder_outlined, color: AppTheme.secondary),
+                Icon(Icons.rule_folder_outlined, color: AppTheme.secondary),
                 const SizedBox(width: 10),
                 Text(
                   editIndex == null ? 'Nueva Regla Personalizada' : 'Editar Regla Personalizada',
@@ -2721,7 +2721,7 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    const Text(
+                    Text(
                       'PROBADOR RÁPIDO DE ESTA REGLA',
                       style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppTheme.secondary),
                     ),
@@ -2759,7 +2759,7 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
                       .toList();
                   if (pat.isEmpty && kws.isEmpty) {
                     ScaffoldMessenger.of(ctx).showSnackBar(
-                      const SnackBar(
+                      SnackBar(
                         content: Text('Indica al menos un patrón Regex o una palabra clave.'),
                         backgroundColor: AppTheme.warning,
                       ),
@@ -2771,7 +2771,7 @@ class _PolicyRuleEditorBodyState extends State<_PolicyRuleEditorBody> {
                       RegExp(pat);
                     } catch (_) {
                       ScaffoldMessenger.of(ctx).showSnackBar(
-                        const SnackBar(
+                        SnackBar(
                           content: Text('Expresión regular inválida.'),
                           backgroundColor: AppTheme.error,
                         ),

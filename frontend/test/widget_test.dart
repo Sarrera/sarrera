@@ -9,8 +9,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:frontend/core/i18n/app_localizations.dart';
+import 'package:frontend/core/providers/preferences_provider.dart';
 import 'package:frontend/core/theme/app_theme.dart';
 import 'package:frontend/features/auth/presentation/login_screen.dart';
+import 'package:frontend/features/settings/presentation/settings_view.dart';
 import 'package:frontend/features/shell/app_shell.dart';
 import 'package:frontend/main.dart';
 
@@ -223,5 +226,108 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('DASHBOARD:certificates:1'), findsOneWidget);
+  });
+
+  test('AppTheme resolves all 5 theme modes and SarreraI18n supports es, en, eu, ca', () {
+    expect(AppTheme.resolvePalette(AppThemeMode.dark, Brightness.light).id, 'dark');
+    expect(AppTheme.resolvePalette(AppThemeMode.light, Brightness.dark).id, 'light');
+    expect(AppTheme.resolvePalette(AppThemeMode.system, Brightness.light).id, 'light');
+    expect(AppTheme.resolvePalette(AppThemeMode.system, Brightness.dark).id, 'dark');
+    expect(AppTheme.resolvePalette(AppThemeMode.midnight, Brightness.dark).id, 'midnight');
+    expect(AppTheme.resolvePalette(AppThemeMode.highContrast, Brightness.dark).id, 'high_contrast');
+
+    expect(const SarreraI18n(AppLanguage.es).t('nav.settings'), 'Configuración');
+    expect(const SarreraI18n(AppLanguage.en).t('nav.settings'), 'Settings');
+    expect(const SarreraI18n(AppLanguage.eu).t('nav.settings'), 'Ezarpenak');
+    expect(const SarreraI18n(AppLanguage.ca).t('nav.settings'), 'Configuració');
+  });
+
+  testWidgets('Settings gear opens SettingsView and switches theme modes & 4 languages live',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final container = ProviderContainer();
+    addTearDown(() {
+      container.read(preferencesProvider.notifier).resetDefaults();
+      AppTheme.applyPalette(AppTheme.darkPalette);
+      container.dispose();
+    });
+
+    final router = GoRouter(
+      initialLocation: '/admin',
+      routes: [
+        ShellRoute(
+          builder: (context, state, child) => AppShell(child: child),
+          routes: [
+            GoRoute(
+              path: '/admin',
+              builder: (context, state) => const Text('DASHBOARD:admin'),
+            ),
+            GoRoute(
+              path: '/settings',
+              builder: (context, state) => const SettingsView(),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: Consumer(
+          builder: (context, ref, _) {
+            final prefs = ref.watch(preferencesProvider);
+            final palette = AppTheme.resolvePalette(prefs.themeMode, Brightness.dark);
+            AppTheme.applyPalette(palette);
+            return MaterialApp.router(
+              theme: AppTheme.buildThemeData(palette),
+              routerConfig: router,
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Open Settings via top-bar gear icon
+    final gearBtn = find.byKey(const ValueKey('topbar_settings_gear'));
+    expect(gearBtn, findsOneWidget);
+    await tester.tap(gearBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Configuración del Portal'), findsOneWidget);
+
+    // Switch to Light theme
+    await tester.tap(find.byKey(const ValueKey('theme_card_light')));
+    await tester.pump();
+    expect(AppTheme.background, AppTheme.lightPalette.background);
+
+    // Switch to Midnight Ocean and High Contrast
+    await tester.tap(find.byKey(const ValueKey('theme_card_midnight')));
+    await tester.pump();
+    expect(AppTheme.background, AppTheme.midnightPalette.background);
+
+    await tester.tap(find.byKey(const ValueKey('theme_card_high_contrast')));
+    await tester.pump();
+    expect(AppTheme.background, AppTheme.highContrastPalette.background);
+
+    // Switch languages: English -> Euskara -> Català
+    await tester.ensureVisible(find.byKey(const ValueKey('lang_card_en')));
+    await tester.tap(find.byKey(const ValueKey('lang_card_en')));
+    await tester.pump();
+    expect(find.text('Portal Settings'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('lang_card_eu')));
+    await tester.pump();
+    expect(find.text('Atariaren Ezarpenak'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('lang_card_ca')));
+    await tester.pump();
+    expect(find.text('Configuració del Portal'), findsOneWidget);
   });
 }

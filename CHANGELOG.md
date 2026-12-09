@@ -4,6 +4,16 @@ This document mirrors the official [Sarrera Documentation Changelog](docs/operat
 
 ---
 
+## [v1.11.0] — 2026-12-09
+
+### ⚙️ Enhancements & New Features (MINOR)
+* **Portal Settings (Gear Icon), Multi-Theme Engine & 4-Language i18n (`AppTheme`, `SarreraI18n`, `SettingsView`, `SettingsDialog`)** — [docs](docs/configuration/portal-preferences.md):
+  * Added a **Settings** entry with the gear icon (`⚙️`) across the Admin sidebar & top bar (`/settings`), as well as a quick Settings dialog on the Landing Page, Sign-In screen, and Developer Workspace.
+  * **5 Selectable UI Themes** with live instant switching, live preview card, and `localStorage` persistence: **Dark (Sarrera)**, **Light (Enterprise)**, **System (Auto)**, **Midnight Ocean**, and **High Contrast (WCAG AAA)**.
+  * **4 Interface Languages**: **Español (`es`)**, **English (`en`)**, **Euskara (`eu`)**, and **Català (`ca`)**, updating navigation, controls, tooltips, landing hero, login screen, and developer workspace immediately.
+
+---
+
 ## [v1.10.0] — 2026-12-09
 
 ### 🧭 Enhancements & New Features (MINOR)

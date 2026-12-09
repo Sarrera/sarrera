@@ -222,7 +222,7 @@ class _AccountSecurityDialogState extends ConsumerState<AccountSecurityDialog> {
       backgroundColor: AppTheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppTheme.surfaceBorder),
+        side: BorderSide(color: AppTheme.surfaceBorder),
       ),
       child: Container(
         width: 560,
@@ -261,7 +261,7 @@ class _AccountSecurityDialogState extends ConsumerState<AccountSecurityDialog> {
                         const SizedBox(height: 2),
                         Text(
                           'Cuenta: ${auth.userId ?? "admin"} (${auth.userEmail ?? "admin@sarrera.local"})',
-                          style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                          style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                         ),
                       ],
                     ),
@@ -284,10 +284,10 @@ class _AccountSecurityDialogState extends ConsumerState<AccountSecurityDialog> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.error_outline, color: AppTheme.error, size: 18),
+                      Icon(Icons.error_outline, color: AppTheme.error, size: 18),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Text(_errorMessage!, style: const TextStyle(color: AppTheme.error, fontSize: 12)),
+                        child: Text(_errorMessage!, style: TextStyle(color: AppTheme.error, fontSize: 12)),
                       ),
                     ],
                   ),
@@ -305,10 +305,10 @@ class _AccountSecurityDialogState extends ConsumerState<AccountSecurityDialog> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.check_circle_outline, color: AppTheme.success, size: 18),
+                      Icon(Icons.check_circle_outline, color: AppTheme.success, size: 18),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Text(_successMessage!, style: const TextStyle(color: AppTheme.success, fontSize: 12)),
+                        child: Text(_successMessage!, style: TextStyle(color: AppTheme.success, fontSize: 12)),
                       ),
                     ],
                   ),
@@ -339,7 +339,7 @@ class _AccountSecurityDialogState extends ConsumerState<AccountSecurityDialog> {
                           size: 20,
                         ),
                         const SizedBox(width: 10),
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -391,13 +391,13 @@ class _AccountSecurityDialogState extends ConsumerState<AccountSecurityDialog> {
                         ),
                       ],
                     ),
-                    const Divider(color: AppTheme.surfaceBorder, height: 22),
+                    Divider(color: AppTheme.surfaceBorder, height: 22),
                     if (_mfaEnabled && !_isRegenerating) ...[
                       Row(
                         children: [
-                          const Icon(Icons.check_circle_outline, color: AppTheme.success, size: 18),
+                          Icon(Icons.check_circle_outline, color: AppTheme.success, size: 18),
                           const SizedBox(width: 8),
-                          const Expanded(
+                          Expanded(
                             child: Text(
                               'MFA está ACTIVO. Se solicitará el código de 6 dígitos de Google Authenticator al iniciar sesión.',
                               style: TextStyle(color: AppTheme.success, fontSize: 12, fontWeight: FontWeight.w600),
@@ -422,7 +422,7 @@ class _AccountSecurityDialogState extends ConsumerState<AccountSecurityDialog> {
                         ],
                       ),
                     ] else if (showSetup) ...[
-                      const Text(
+                      Text(
                         'Escanea este código QR desde la app Google Authenticator (o Authy / Microsoft Authenticator) e introduce el código de 6 dígitos para activar el switch MFA:',
                         style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                       ),
@@ -448,7 +448,7 @@ class _AccountSecurityDialogState extends ConsumerState<AccountSecurityDialog> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   'Clave Secreta Manual (Base32):',
                                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted),
                                 ),
@@ -465,7 +465,7 @@ class _AccountSecurityDialogState extends ConsumerState<AccountSecurityDialog> {
                                       Expanded(
                                         child: Text(
                                           _formatSecret(_secret),
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontFamily: 'monospace',
                                             fontSize: 12,
                                             fontWeight: FontWeight.bold,
@@ -523,7 +523,7 @@ class _AccountSecurityDialogState extends ConsumerState<AccountSecurityDialog> {
                 ),
               ),
 
-              const Divider(color: AppTheme.surfaceBorder, height: 32),
+              Divider(color: AppTheme.surfaceBorder, height: 32),
 
               // Section 2: Change Password
               const Text(

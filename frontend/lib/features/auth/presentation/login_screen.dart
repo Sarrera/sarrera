@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../core/providers/preferences_provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../settings/presentation/settings_dialog.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -185,6 +187,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final i18n = ref.watch(i18nProvider);
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
@@ -192,7 +195,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          tooltip: 'Volver al Inicio',
+          tooltip: i18n.t('login.back'),
           onPressed: () => context.go('/'),
         ),
         title: Row(
@@ -207,6 +210,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             const Text('Sarrera AI Platform', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           ],
         ),
+        actions: [
+          IconButton(
+            key: const ValueKey('login_settings_gear'),
+            icon: Icon(Icons.settings_outlined, size: 20, color: AppTheme.textSecondary),
+            tooltip: i18n.t('topbar.settings_tooltip'),
+            onPressed: () => SettingsDialog.show(context),
+          ),
+          const SizedBox(width: 8),
+        ],
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -245,17 +257,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           'assets/sarrera-icon.png',
                           width: 52,
                           height: 52,
-                          errorBuilder: (_, __, ___) => const Icon(Icons.lock_open, size: 36, color: AppTheme.primary),
+                          errorBuilder: (_, __, ___) => Icon(Icons.lock_open, size: 36, color: AppTheme.primary),
                         ),
                       ),
                       const SizedBox(height: 16),
-                      const Text(
-                        'Iniciar Sesión en Sarrera',
-                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: -0.5),
+                      Text(
+                        i18n.t('login.title'),
+                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: -0.5),
                       ),
                       const SizedBox(height: 6),
-                      const Text(
-                        'Accede con tu usuario y contraseña o con tu Virtual API Key (+ MFA si está activo)',
+                      Text(
+                        i18n.t('login.subtitle'),
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                       ),
@@ -295,7 +307,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    'Administrador',
+                                    i18n.t('login.tab_admin'),
                                     style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.bold,
@@ -331,7 +343,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    'Usuario / Dev',
+                                    i18n.t('login.tab_user'),
                                     style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.bold,
@@ -361,12 +373,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.error_outline, color: AppTheme.error, size: 18),
+                          Icon(Icons.error_outline, color: AppTheme.error, size: 18),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               _errorMessage!,
-                              style: const TextStyle(color: AppTheme.error, fontSize: 12),
+                              style: TextStyle(color: AppTheme.error, fontSize: 12),
                             ),
                           ),
                         ],
@@ -448,7 +460,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ],
                       const SizedBox(height: 12),
-                      const Text(
+                      Text(
                         'Una vez dentro del panel de administración podrás activar el doble factor (MFA) con Google Authenticator y cambiar tu contraseña.',
                         style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                       ),
@@ -522,7 +534,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const SizedBox(height: 18),
                       Row(
                         children: [
-                          const Expanded(child: Divider(color: AppTheme.surfaceBorder)),
+                          Expanded(child: Divider(color: AppTheme.surfaceBorder)),
                           Flexible(
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -538,11 +550,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               ),
                             ),
                           ),
-                          const Expanded(child: Divider(color: AppTheme.surfaceBorder)),
+                          Expanded(child: Divider(color: AppTheme.surfaceBorder)),
                         ],
                       ),
                       const SizedBox(height: 14),
-                      const Row(
+                      Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text('Virtual API Key', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
@@ -569,7 +581,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         onTap: () => _devKeyFocus.requestFocus(),
                         decoration: InputDecoration(
                           hintText: 'sk-...',
-                          prefixIcon: const Icon(Icons.key_outlined, size: 20, color: AppTheme.secondary),
+                          prefixIcon: Icon(Icons.key_outlined, size: 20, color: AppTheme.secondary),
                           suffixIcon: IconButton(
                             tooltip: _obscureDevApiKey ? 'Mostrar API Key' : 'Ocultar API Key',
                             icon: Icon(
@@ -606,7 +618,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ],
                       const SizedBox(height: 12),
-                      const Text(
+                      Text(
                         'Desde tu espacio de usuario podrás consultar tu configuración YAML para VS Code, tu clave API y activar MFA con Google Authenticator.',
                         style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                       ),

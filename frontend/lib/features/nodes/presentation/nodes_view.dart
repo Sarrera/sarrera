@@ -186,7 +186,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
           backgroundColor: AppTheme.surfaceElevated,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: AppTheme.surfaceBorder),
+            side: BorderSide(color: AppTheme.surfaceBorder),
           ),
           child: Container(
             constraints: const BoxConstraints(maxWidth: 620),
@@ -206,14 +206,14 @@ class _NodesViewState extends ConsumerState<NodesView> {
                             color: AppTheme.primary.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Icon(Icons.terminal, color: AppTheme.primary, size: 22),
+                          child: Icon(Icons.terminal, color: AppTheme.primary, size: 22),
                         ),
                         const SizedBox(width: 12),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text('Terminal & SSH: ${node.vmName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                            Text('Host IP: ${node.hostIp} · Port 22 / Multipass CLI', style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                            Text('Host IP: ${node.hostIp} · Port 22 / Multipass CLI', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
                           ],
                         ),
                       ],
@@ -273,7 +273,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
         backgroundColor: AppTheme.surfaceElevated,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppTheme.surfaceBorder),
+          side: BorderSide(color: AppTheme.surfaceBorder),
         ),
         child: SelectionArea(
           child: Container(
@@ -294,14 +294,14 @@ class _NodesViewState extends ConsumerState<NodesView> {
                           color: AppTheme.warning.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Icon(Icons.restart_alt, color: AppTheme.warning, size: 22),
+                        child: Icon(Icons.restart_alt, color: AppTheme.warning, size: 22),
                       ),
                       const SizedBox(width: 12),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('Node Operations & Reboot: ${node.vmName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                          Text('Manage container lifecycle and VM restart for ${node.hostIp}', style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                          Text('Manage container lifecycle and VM restart for ${node.hostIp}', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
                         ],
                       ),
                     ],
@@ -330,7 +330,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                         node.isBlocked
                             ? '✅ Node is DRAINED. Safe to restart services or reboot without dropping active user inference.'
                             : '⚠️ Pro Tip: Drain this node first before restarting so LiteLLM stops forwarding active traffic.',
-                        style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                       ),
                     ),
                   ],
@@ -398,12 +398,12 @@ class _NodesViewState extends ConsumerState<NodesView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.textPrimary)),
+              Text(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.textPrimary)),
               IconButton(
                 visualDensity: VisualDensity.compact,
                 iconSize: 16,
                 tooltip: 'Copy Command',
-                icon: const Icon(Icons.copy, color: AppTheme.primary),
+                icon: Icon(Icons.copy, color: AppTheme.primary),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: command));
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -418,7 +418,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
             ],
           ),
           const SizedBox(height: 2),
-          Text(description, style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+          Text(description, style: TextStyle(fontSize: 11, color: AppTheme.textMuted)),
           const SizedBox(height: 8),
           Container(
             width: double.infinity,
@@ -430,7 +430,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
             ),
             child: SelectableText(
               command,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'monospace',
                 fontSize: 12,
                 color: AppTheme.secondary,
@@ -457,7 +457,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
 
     if (alias.isEmpty || backend.isEmpty || host.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill in Model Alias, Backend Model and Host Address'), backgroundColor: AppTheme.error),
+        SnackBar(content: Text('Please fill in Model Alias, Backend Model and Host Address'), backgroundColor: AppTheme.error),
       );
       return;
     }
@@ -480,7 +480,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('❌ Error registering node'), backgroundColor: AppTheme.error),
+          SnackBar(content: Text('❌ Error registering node'), backgroundColor: AppTheme.error),
         );
       }
     }
@@ -543,7 +543,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                     onPressed: () {
                       html.window.open(ApiConstants.getPrometheusUrl(), '_blank');
                     },
-                    icon: const Icon(Icons.show_chart, size: 18, color: AppTheme.secondary),
+                    icon: Icon(Icons.show_chart, size: 18, color: AppTheme.secondary),
                     label: const Text('Prometheus'),
                   ),
                   ElevatedButton.icon(
@@ -628,7 +628,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
-                    children: const [
+                    children: [
                       Icon(Icons.circle, color: AppTheme.success, size: 8),
                       SizedBox(width: 6),
                       Text('Prometheus Scraper Active', style: TextStyle(fontSize: 11, color: AppTheme.success, fontWeight: FontWeight.bold)),
@@ -678,7 +678,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                   color: AppTheme.primary.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.shield_outlined, size: 42, color: AppTheme.primary),
+                child: Icon(Icons.shield_outlined, size: 42, color: AppTheme.primary),
               ),
               const SizedBox(height: 18),
               const Text(
@@ -686,7 +686,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'To inspect compute nodes, monitor hardware utilization (CPU, RAM, Disk, GPU),\nor register new upstream models, please sign in with your Administrator Master Key.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
@@ -717,13 +717,13 @@ class _NodesViewState extends ConsumerState<NodesView> {
         children: [
           Row(
             children: [
-              const Icon(Icons.error_outline, color: AppTheme.error, size: 24),
+              Icon(Icons.error_outline, color: AppTheme.error, size: 24),
               const SizedBox(width: 10),
-              const Text('Failed to load compute nodes', style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.error)),
+              Text('Failed to load compute nodes', style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.error)),
             ],
           ),
           const SizedBox(height: 8),
-          Text(errorMsg, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+          Text(errorMsg, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -795,7 +795,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                               borderRadius: BorderRadius.circular(4),
                               border: Border.all(color: AppTheme.warning.withValues(alpha: 0.35)),
                             ),
-                            child: const Text('DRAINED / PAUSED', style: TextStyle(fontSize: 10, color: AppTheme.warning, fontWeight: FontWeight.bold)),
+                            child: Text('DRAINED / PAUSED', style: TextStyle(fontSize: 10, color: AppTheme.warning, fontWeight: FontWeight.bold)),
                           )
                         else
                           Container(
@@ -805,7 +805,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                               borderRadius: BorderRadius.circular(4),
                               border: Border.all(color: AppTheme.success.withValues(alpha: 0.3)),
                             ),
-                            child: const Text('ROUTING ACTIVE', style: TextStyle(fontSize: 10, color: AppTheme.success, fontWeight: FontWeight.bold)),
+                            child: Text('ROUTING ACTIVE', style: TextStyle(fontSize: 10, color: AppTheme.success, fontWeight: FontWeight.bold)),
                           ),
                         if (node.isDynamic)
                           Container(
@@ -814,7 +814,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                               color: AppTheme.secondary.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: const Text('Dynamic Node', style: TextStyle(fontSize: 10, color: AppTheme.secondary, fontWeight: FontWeight.w600)),
+                            child: Text('Dynamic Node', style: TextStyle(fontSize: 10, color: AppTheme.secondary, fontWeight: FontWeight.w600)),
                           )
                         else
                           Container(
@@ -823,7 +823,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                               color: AppTheme.surfaceElevated,
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: const Text('Static (yaml)', style: TextStyle(fontSize: 10, color: AppTheme.textMuted)),
+                            child: Text('Static (yaml)', style: TextStyle(fontSize: 10, color: AppTheme.textMuted)),
                           ),
                         if (_nodePings.containsKey(node.id))
                           Container(
@@ -846,7 +846,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                     const SizedBox(height: 3),
                     Text(
                       '${node.backendModel} · ${node.apiBase}',
-                      style: const TextStyle(color: AppTheme.textMuted, fontSize: 11, fontFamily: 'monospace'),
+                      style: TextStyle(color: AppTheme.textMuted, fontSize: 11, fontFamily: 'monospace'),
                     ),
                   ],
                 ),
@@ -859,7 +859,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                     color: AppTheme.surfaceBorder.withValues(alpha: 0.4),
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: Text('Weight: ${node.weight}', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+                  child: Text('Weight: ${node.weight}', style: TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
                 ),
               if (node.rpm != null)
                 Container(
@@ -869,7 +869,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                     color: AppTheme.surfaceBorder.withValues(alpha: 0.4),
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: Text('${node.rpm} RPM', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+                  child: Text('${node.rpm} RPM', style: TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
                 ),
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -877,18 +877,18 @@ class _NodesViewState extends ConsumerState<NodesView> {
                   IconButton(
                     icon: _nodePinging[node.id] == true
                         ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.network_ping, size: 18, color: AppTheme.secondary),
+                        : Icon(Icons.network_ping, size: 18, color: AppTheme.secondary),
                     tooltip: 'Probe Ping Latency',
                     onPressed: _nodePinging[node.id] == true ? null : () => _pingSpecificNode(node),
                   ),
                   if (node.cadvisorUrl != null)
                     IconButton(
-                      icon: const Icon(Icons.insights_outlined, size: 18, color: AppTheme.primary),
+                      icon: Icon(Icons.insights_outlined, size: 18, color: AppTheme.primary),
                       tooltip: 'Open cAdvisor Live Dashboard (${node.hostIp}:8080)',
                       onPressed: () => html.window.open(node.cadvisorUrl!, '_blank'),
                     ),
                   IconButton(
-                    icon: const Icon(Icons.terminal, size: 18, color: AppTheme.textPrimary),
+                    icon: Icon(Icons.terminal, size: 18, color: AppTheme.textPrimary),
                     tooltip: 'Terminal & SSH Access (${node.vmName})',
                     onPressed: () => _showTerminalModal(context, node),
                   ),
@@ -902,13 +902,13 @@ class _NodesViewState extends ConsumerState<NodesView> {
                     onPressed: () => _toggleNodeMaintenance(node),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.restart_alt, size: 19, color: AppTheme.secondary),
+                    icon: Icon(Icons.restart_alt, size: 19, color: AppTheme.secondary),
                     tooltip: 'Node Operations & Service Reboot',
                     onPressed: () => _showOperationsModal(context, node),
                   ),
                   if (node.isDynamic)
                     IconButton(
-                      icon: const Icon(Icons.delete_outline, size: 18, color: AppTheme.error),
+                      icon: Icon(Icons.delete_outline, size: 18, color: AppTheme.error),
                       tooltip: 'Remove Node from Cluster',
                       onPressed: () => _confirmDeleteNode(node),
                     ),
@@ -939,7 +939,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                children: const [
+                children: [
                   Icon(Icons.info_outline, size: 13, color: AppTheme.textMuted),
                   SizedBox(width: 6),
                   Text('Telemetry: Host metrics pending Prometheus scrape or mock alias', style: TextStyle(fontSize: 11, color: AppTheme.textMuted)),
@@ -978,7 +978,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                   children: [
                     Icon(icon, size: 13, color: color),
                     const SizedBox(width: 4),
-                    Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTheme.textMuted)),
+                    Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTheme.textMuted)),
                   ],
                 ),
                 Text(
@@ -1024,7 +1024,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                   children: [
                     Icon(Icons.speed, size: 13, color: color),
                     const SizedBox(width: 4),
-                    const Text('ACCEL', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTheme.textMuted)),
+                    Text('ACCEL', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTheme.textMuted)),
                   ],
                 ),
                 Flexible(
@@ -1061,7 +1061,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
           children: [
             const Text('+ Dynamic Node Registration', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
-            const Text('Registers upstream model without container restart',
+            Text('Registers upstream model without container restart',
                 style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
             const SizedBox(height: 20),
             TextField(
@@ -1089,7 +1089,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
             ),
             if (_pingResult != null) ...[
               const SizedBox(height: 6),
-              Text(_pingResult!, style: const TextStyle(fontSize: 11, color: AppTheme.success, fontWeight: FontWeight.w600)),
+              Text(_pingResult!, style: TextStyle(fontSize: 11, color: AppTheme.success, fontWeight: FontWeight.w600)),
             ],
             const SizedBox(height: 12),
             Row(
@@ -1147,7 +1147,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
             icon: Icons.dns_rounded,
             color: AppTheme.secondary,
           ),
-          const Icon(Icons.arrow_forward_rounded, size: 18, color: AppTheme.textMuted),
+          Icon(Icons.arrow_forward_rounded, size: 18, color: AppTheme.textMuted),
           _buildFlowStepBadge(
             step: '2',
             title: 'Publicación en LiteLLM',
@@ -1155,7 +1155,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
             icon: Icons.alt_route_rounded,
             color: AppTheme.primary,
           ),
-          const Icon(Icons.arrow_forward_rounded, size: 18, color: AppTheme.textMuted),
+          Icon(Icons.arrow_forward_rounded, size: 18, color: AppTheme.textMuted),
           _buildFlowStepBadge(
             step: '3',
             title: 'Permisos por Usuario y Grupo',
@@ -1206,7 +1206,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                  style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                 ),
               ],
             ),
@@ -1230,7 +1230,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
               child: Center(
                 child: Column(
                   children: [
-                    const Icon(Icons.dns_outlined, size: 42, color: AppTheme.textMuted),
+                    Icon(Icons.dns_outlined, size: 42, color: AppTheme.textMuted),
                     const SizedBox(height: 12),
                     const Text(
                       'No se encontraron máquinas registradas en el inventario',
@@ -1301,7 +1301,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                         children: [
                           Text(
                             host.nodeName,
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
                           ),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -1325,7 +1325,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                             ),
                             child: Text(
                               host.role.toUpperCase(),
-                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primary),
+                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primary),
                             ),
                           ),
                           Container(
@@ -1337,7 +1337,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                             ),
                             child: Text(
                               '${host.models.length} modelo(s) en disco · ${host.litellmRoutes.length} ruta(s) LiteLLM',
-                              style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+                              style: TextStyle(fontSize: 10, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
                             ),
                           ),
                         ],
@@ -1345,7 +1345,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                       const SizedBox(height: 4),
                       SelectableText(
                         'Host IP: ${host.host}  ·  Ollama API: ${host.apiBase}',
-                        style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: AppTheme.textMuted),
+                        style: TextStyle(fontFamily: 'monospace', fontSize: 12, color: AppTheme.textMuted),
                       ),
                     ],
                   ),
@@ -1363,13 +1363,13 @@ class _NodesViewState extends ConsumerState<NodesView> {
                       onPressed: () {
                         _showPublishDefaultRouteForHost(host);
                       },
-                      icon: const Icon(Icons.alt_route_rounded, size: 16, color: AppTheme.secondary),
+                      icon: Icon(Icons.alt_route_rounded, size: 16, color: AppTheme.secondary),
                       label: const Text('Asignar / Publicar en LiteLLM'),
                     ),
                     if (host.source == 'custom')
                       IconButton(
                         tooltip: 'Eliminar este Host personalizado',
-                        icon: const Icon(Icons.delete_outline, color: AppTheme.error, size: 18),
+                        icon: Icon(Icons.delete_outline, color: AppTheme.error, size: 18),
                         onPressed: () async {
                           await ref.read(hostsInventoryProvider.notifier).deleteHost(host.host);
                         },
@@ -1409,12 +1409,12 @@ class _NodesViewState extends ConsumerState<NodesView> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.downloading_rounded, size: 18, color: AppTheme.secondary),
+                      Icon(Icons.downloading_rounded, size: 18, color: AppTheme.secondary),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           'Descarga en este Host (${pull['model']}): ${pull['status']} (${pull['percent'] ?? 0}%)',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
                         ),
                       ),
                       TextButton.icon(
@@ -1444,11 +1444,11 @@ class _NodesViewState extends ConsumerState<NodesView> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.layers_outlined, size: 16, color: AppTheme.secondary),
+                          Icon(Icons.layers_outlined, size: 16, color: AppTheme.secondary),
                           const SizedBox(width: 8),
                           Text(
                             'Modelos Ollama Instalados en ${host.nodeName} (${host.models.length})',
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
                           ),
                         ],
                       ),
@@ -1461,7 +1461,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                           ),
                           child: Text(
                             '🔥 En memoria VRAM/RAM ahora: ${host.runningModels.join(", ")}',
-                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.success),
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.success),
                           ),
                         ),
                     ],
@@ -1474,7 +1474,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                         host.reachable
                             ? 'Esta máquina no tiene modelos instalados todavía. Pulsa "+ Descargar Modelo (Pull)" para instalar uno.'
                             : 'No se pudo consultar /api/tags en ${host.apiBase} (${host.error ?? "sin conexión"}).',
-                        style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                        style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                       ),
                     )
                   else
@@ -1498,7 +1498,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Text(
+                  Text(
                     'Rutas LiteLLM activas hacia esta máquina:',
                     style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted),
                   ),
@@ -1513,11 +1513,11 @@ class _NodesViewState extends ConsumerState<NodesView> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.route, size: 12, color: AppTheme.primary),
+                          Icon(Icons.route, size: 12, color: AppTheme.primary),
                           const SizedBox(width: 5),
                           Text(
                             '${r.modelName} → ${r.backendModel} (Weight ${r.weight})',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
                           ),
                         ],
                       ),
@@ -1570,7 +1570,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
               children: [
                 Text(
                   model.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'monospace',
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
@@ -1584,7 +1584,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                       color: AppTheme.surfaceElevated,
                       borderRadius: BorderRadius.circular(4),
                     ),
-                    child: Text(model.formattedSize, style: const TextStyle(fontSize: 10, color: AppTheme.textSecondary)),
+                    child: Text(model.formattedSize, style: TextStyle(fontSize: 10, color: AppTheme.textSecondary)),
                   ),
                 if (model.parameterSize.isNotEmpty)
                   Container(
@@ -1595,7 +1595,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                     ),
                     child: Text(
                       '${model.parameterSize}${model.quantizationLevel.isNotEmpty ? " · ${model.quantizationLevel}" : ""}',
-                      style: const TextStyle(fontSize: 10, color: AppTheme.secondary, fontWeight: FontWeight.w600),
+                      style: TextStyle(fontSize: 10, color: AppTheme.secondary, fontWeight: FontWeight.w600),
                     ),
                   ),
                 if (isRunning)
@@ -1605,7 +1605,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                       color: AppTheme.success.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(4),
                     ),
-                    child: const Text('EN VRAM/RAM', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: AppTheme.success)),
+                    child: Text('EN VRAM/RAM', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: AppTheme.success)),
                   ),
                 if (matchingRoutes.isNotEmpty)
                   for (final r in matchingRoutes)
@@ -1618,7 +1618,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                       ),
                       child: Text(
                         'Publicado en LiteLLM: ${r.modelName}',
-                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primary),
+                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primary),
                       ),
                     )
                 else
@@ -1628,7 +1628,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                       color: AppTheme.warning.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(4),
                     ),
-                    child: const Text(
+                    child: Text(
                       'No publicado aún en LiteLLM',
                       style: TextStyle(fontSize: 10, color: AppTheme.warning, fontWeight: FontWeight.w600),
                     ),
@@ -1639,13 +1639,13 @@ class _NodesViewState extends ConsumerState<NodesView> {
           const SizedBox(width: 8),
           OutlinedButton.icon(
             onPressed: () => _showPublishModelToLiteLLMDialog(context, host, model.name),
-            icon: const Icon(Icons.publish_rounded, size: 15, color: AppTheme.primary),
+            icon: Icon(Icons.publish_rounded, size: 15, color: AppTheme.primary),
             label: const Text('Asignar a LiteLLM', style: TextStyle(fontSize: 11)),
           ),
           const SizedBox(width: 6),
           IconButton(
             tooltip: 'Eliminar modelo ${model.name} de ${host.nodeName}',
-            icon: const Icon(Icons.delete_outline, size: 17, color: AppTheme.error),
+            icon: Icon(Icons.delete_outline, size: 17, color: AppTheme.error),
             onPressed: () => _confirmDeleteModelFromHost(host, model.name),
           ),
         ],
@@ -1704,7 +1704,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => AlertDialog(
-          title: const Row(
+          title: Row(
             children: [
               Icon(Icons.dns_rounded, color: AppTheme.primary),
               SizedBox(width: 10),
@@ -1717,7 +1717,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Registra cualquier servidor físico o VM con Ollama (:11434) para descubrir sus modelos instalados, monitorizar su telemetría en Prometheus y asignarle modelos o usuarios.',
                   style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
@@ -1819,7 +1819,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
         builder: (ctx, setModalState) => AlertDialog(
           title: Row(
             children: [
-              const Icon(Icons.download_rounded, color: AppTheme.secondary),
+              Icon(Icons.download_rounded, color: AppTheme.secondary),
               const SizedBox(width: 10),
               Expanded(child: Text('Descargar Modelo en ${host.nodeName} (${host.host})')),
             ],
@@ -1832,7 +1832,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
               children: [
                 Text(
                   'Se enviará una orden "POST /api/pull" directamente al motor Ollama de ${host.nodeName} (${host.apiBase}).',
-                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
                 const SizedBox(height: 14),
                 const Text('Modelos recomendados (clic rápido):', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
@@ -1926,7 +1926,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
         builder: (ctx, setModalState) => AlertDialog(
           title: Row(
             children: [
-              const Icon(Icons.alt_route_rounded, color: AppTheme.primary),
+              Icon(Icons.alt_route_rounded, color: AppTheme.primary),
               const SizedBox(width: 10),
               Expanded(
                 child: Text('Asignar / Publicar Modelo de ${host.nodeName} en LiteLLM'),
@@ -1941,7 +1941,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
               children: [
                 Text(
                   'Conecta el modelo "$ollamaModelName" alojado en ${host.nodeName} (${host.apiBase}) al router de LiteLLM. Puedes sumarlo a un pool compartido (ej. basic-coder) o crear un alias exclusivo para esta máquina.',
-                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
                 const SizedBox(height: 14),
                 const Text('Alias sugeridos (clic para elegir):', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
@@ -2088,7 +2088,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -2122,11 +2122,11 @@ class _NodesViewState extends ConsumerState<NodesView> {
                 // GROUPS ACCESS SECTION
                 Text(
                   'Grupos / Equipos (${filteredGroups.length})',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.secondary),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.secondary),
                 ),
                 const SizedBox(height: 10),
                 if (filteredGroups.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.all(12),
                     child: Text('No hay grupos que coincidan con el filtro.', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
                   )
@@ -2164,11 +2164,11 @@ class _NodesViewState extends ConsumerState<NodesView> {
                 // USERS ACCESS SECTION
                 Text(
                   'Usuarios Individuales y Miembros (${filteredUsers.length})',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.primary),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.primary),
                 ),
                 const SizedBox(height: 10),
                 if (filteredUsers.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.all(12),
                     child: Text('No hay usuarios que coincidan con el filtro.', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
                   )
@@ -2244,9 +2244,9 @@ class _NodesViewState extends ConsumerState<NodesView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textPrimary)),
+                Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textPrimary)),
                 const SizedBox(height: 2),
-                Text(subtitle, style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+                Text(subtitle, style: TextStyle(fontSize: 11, color: AppTheme.textMuted)),
               ],
             ),
           ),
@@ -2266,7 +2266,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                   ),
                   child: Text(
                     'Portales (${allowedPortals.length}): ${allowedPortals.join(", ")}',
-                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTheme.accent),
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTheme.accent),
                   ),
                 ),
                 Container(
@@ -2280,7 +2280,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                     allowedModels.isEmpty
                         ? 'Modelos: Todos los del Tier'
                         : 'Modelos (${allowedModels.length}): ${allowedModels.join(", ")}',
-                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTheme.primary),
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTheme.primary),
                   ),
                 ),
                 Container(
@@ -2294,7 +2294,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                     allowedNodes.isEmpty
                         ? 'Nodos/Hosts: Todos los del Clúster'
                         : 'Nodos (${allowedNodes.length}): ${allowedNodes.join(", ")}',
-                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTheme.secondary),
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppTheme.secondary),
                   ),
                 ),
               ],
@@ -2332,7 +2332,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
         builder: (ctx, setModalState) => AlertDialog(
           title: Row(
             children: [
-              const Icon(Icons.verified_user_outlined, color: AppTheme.primary),
+              Icon(Icons.verified_user_outlined, color: AppTheme.primary),
               const SizedBox(width: 10),
               Expanded(child: Text(title)),
             ],
@@ -2347,7 +2347,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
+                      Text(
                         '1. Portales Web Autorizados (RBAC + Single Sign-On)',
                         style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.accent),
                       ),
@@ -2373,7 +2373,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                       ),
                     ],
                   ),
-                  const Text(
+                  Text(
                     'Marca uno a uno los portales a los que tiene acceso autenticado con SSO (Chat, Langfuse, LiteLLM, Ollama, MinIO, Prometheus, Discovery):',
                     style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                   ),
@@ -2409,7 +2409,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
+                      Text(
                         '2. Modelos LiteLLM Permitidos',
                         style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.primary),
                       ),
@@ -2419,7 +2419,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                       ),
                     ],
                   ),
-                  const Text(
+                  Text(
                     'Selecciona qué modelos o rutas puede invocar. Si no marcas ninguno, podrá usar todos los modelos incluidos en su Tier/Grupo.',
                     style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                   ),
@@ -2452,7 +2452,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
+                      Text(
                         '3. Nodos / Máquinas Físicas Permitidas',
                         style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.secondary),
                       ),
@@ -2462,7 +2462,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                       ),
                     ],
                   ),
-                  const Text(
+                  Text(
                     'Selecciona en qué máquinas del clúster puede ejecutar inferencia. Si no marcas ninguna, podrá balancear en cualquier nodo activo.',
                     style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                   ),

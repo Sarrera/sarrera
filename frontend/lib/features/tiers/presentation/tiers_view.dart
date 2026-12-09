@@ -74,13 +74,13 @@ class TiersView extends ConsumerWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.error_outline, color: AppTheme.error, size: 28),
+                  Icon(Icons.error_outline, color: AppTheme.error, size: 28),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Failed to load tiers',
                           style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.error),
                         ),
@@ -132,9 +132,9 @@ class TiersView extends ConsumerWidget {
             ),
             child: Row(
               children: [
-                const Icon(Icons.shield_outlined, color: AppTheme.primary, size: 24),
+                Icon(Icons.shield_outlined, color: AppTheme.primary, size: 24),
                 const SizedBox(width: 16),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -216,11 +216,11 @@ class _TierCard extends ConsumerWidget {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.key, size: 12, color: AppTheme.textMuted),
+                      Icon(Icons.key, size: 12, color: AppTheme.textMuted),
                       const SizedBox(width: 4),
                       Text(
                         '${tier.activeKeysCount} Keys',
-                        style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                       ),
                     ],
                   ),
@@ -237,7 +237,7 @@ class _TierCard extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Monthly Token Usage', style: TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
+                Text('Monthly Token Usage', style: TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
                 Text(
                   '${UserModel.formatTokens(tier.usedTokens, includeSuffix: false)} / ${UserModel.formatTokens(tier.tokenQuota)}',
                   style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
@@ -269,7 +269,7 @@ class _TierCard extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Rate Limit', style: TextStyle(color: AppTheme.textMuted, fontSize: 11)),
+                        Text('Rate Limit', style: TextStyle(color: AppTheme.textMuted, fontSize: 11)),
                         const SizedBox(height: 4),
                         Text('${tier.rpmLimit ?? 60} RPM',
                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
@@ -288,7 +288,7 @@ class _TierCard extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Throughput Limit', style: TextStyle(color: AppTheme.textMuted, fontSize: 11)),
+                        Text('Throughput Limit', style: TextStyle(color: AppTheme.textMuted, fontSize: 11)),
                         const SizedBox(height: 4),
                         Text(
                           '${((tier.tpmLimit ?? 30000) / 1000).round()}k TPM',
@@ -301,7 +301,7 @@ class _TierCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 18),
-            const Text(
+            Text(
               'Allowed Whitelist Models',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textSecondary),
             ),
@@ -311,7 +311,7 @@ class _TierCard extends ConsumerWidget {
               runSpacing: 6,
               children: tier.models.isEmpty
                   ? [
-                      const Chip(
+                      Chip(
                         label: Text('All Models Allowed', style: TextStyle(fontSize: 11)),
                         backgroundColor: AppTheme.surfaceElevated,
                       )
@@ -326,7 +326,7 @@ class _TierCard extends ConsumerWidget {
                         ),
                         child: Text(
                           m,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'monospace',
                             fontSize: 11,
                             color: AppTheme.textPrimary,
@@ -414,7 +414,7 @@ class _EditTierQuotaDialogState extends ConsumerState<_EditTierQuotaDialog> {
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('Failed to update tier token quota in LiteLLM'),
             backgroundColor: AppTheme.error,
           ),
@@ -429,7 +429,7 @@ class _EditTierQuotaDialogState extends ConsumerState<_EditTierQuotaDialog> {
       backgroundColor: AppTheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppTheme.surfaceBorder),
+        side: BorderSide(color: AppTheme.surfaceBorder),
       ),
       child: Container(
         width: 520,
@@ -465,7 +465,7 @@ class _EditTierQuotaDialogState extends ConsumerState<_EditTierQuotaDialog> {
               children: [
                 const Text('Monthly Token Quota', style: TextStyle(fontWeight: FontWeight.w600)),
                 Text('${_tokensMillions.toStringAsFixed(1)}M tokens / month',
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primary)),
+                    style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primary)),
               ],
             ),
             Slider(
@@ -482,7 +482,7 @@ class _EditTierQuotaDialogState extends ConsumerState<_EditTierQuotaDialog> {
               children: [
                 const Text('Rate Limit (RPM)', style: TextStyle(fontWeight: FontWeight.w600)),
                 Text('${_rpm.round()} Requests/min',
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.secondary)),
+                    style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.secondary)),
               ],
             ),
             Slider(
@@ -499,7 +499,7 @@ class _EditTierQuotaDialogState extends ConsumerState<_EditTierQuotaDialog> {
               children: [
                 const Text('Token Throughput Limit (TPM)', style: TextStyle(fontWeight: FontWeight.w600)),
                 Text('${_tpmThousands.round()}k Tokens/min',
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.accent)),
+                    style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.accent)),
               ],
             ),
             Slider(

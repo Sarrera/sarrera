@@ -50,7 +50,7 @@ class DashboardView extends ConsumerWidget {
                             ),
                             child: InkWell(
                               onTap: () => html.window.open(ApiConstants.changelogUrl, '_blank'),
-                              child: const Text(
+                              child: Text(
                                 'SARRERA EDGE GATEWAY ${ApiConstants.appVersion}',
                                 style: TextStyle(
                                   fontSize: 11,
@@ -65,13 +65,13 @@ class DashboardView extends ConsumerWidget {
                           Container(
                             width: 8,
                             height: 8,
-                            decoration: const BoxDecoration(
+                            decoration: BoxDecoration(
                               color: AppTheme.success,
                               shape: BoxShape.circle,
                             ),
                           ),
                           const SizedBox(width: 6),
-                          const Text(
+                          Text(
                             'All Microservices Healthy',
                             style: TextStyle(fontSize: 12, color: AppTheme.success, fontWeight: FontWeight.w600),
                           ),
@@ -186,7 +186,7 @@ class DashboardView extends ConsumerWidget {
           Text('Integrated Microservices & Applications',
               style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 18)),
           const SizedBox(height: 4),
-          const Text('Direct access to underlying cluster services proxied by Caddy',
+          Text('Direct access to underlying cluster services proxied by Caddy',
               style: TextStyle(color: AppTheme.textMuted, fontSize: 13)),
           const SizedBox(height: 16),
           LayoutBuilder(
@@ -302,14 +302,14 @@ class _SummaryCard extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(title,
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted)),
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted)),
                   Icon(icon, color: color, size: 20),
                 ],
               ),
               const SizedBox(height: 12),
               Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
               const SizedBox(height: 4),
-              Text(caption, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+              Text(caption, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
             ],
           ),
         ),
@@ -362,11 +362,11 @@ class _ServiceCard extends StatelessWidget {
                     children: [
                       Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                       const SizedBox(height: 2),
-                      Text(subtitle, style: const TextStyle(color: AppTheme.textMuted, fontSize: 11)),
+                      Text(subtitle, style: TextStyle(color: AppTheme.textMuted, fontSize: 11)),
                     ],
                   ),
                 ),
-                const Icon(Icons.arrow_forward_ios, size: 12, color: AppTheme.textMuted),
+                Icon(Icons.arrow_forward_ios, size: 12, color: AppTheme.textMuted),
               ],
             ),
           ),
@@ -425,7 +425,7 @@ class _LiveCapacityOverviewBanner extends ConsumerWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'CAPACIDAD MÁXIMA Y ESTADO DE USO EN TIEMPO REAL',
                             style: TextStyle(
                               fontSize: 11,
@@ -437,7 +437,7 @@ class _LiveCapacityOverviewBanner extends ConsumerWidget {
                           const SizedBox(height: 2),
                           Text(
                             '$activeSlots / $totalSlots slots en uso (${globalUtil.toStringAsFixed(0)}%) · $freeSlots máquinas/slots libres · $totalQueued en cola de espera',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
                               color: AppTheme.textPrimary,
@@ -459,7 +459,7 @@ class _LiveCapacityOverviewBanner extends ConsumerWidget {
                         ),
                         child: Text(
                           'Política QoS: ${activeMode.toUpperCase()}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                             color: AppTheme.primaryLight,

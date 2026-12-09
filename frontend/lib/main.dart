@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'core/providers/app_providers.dart';
+import 'core/providers/preferences_provider.dart';
 import 'core/theme/app_theme.dart';
 import 'features/landing/presentation/landing_view.dart';
 import 'features/auth/presentation/login_screen.dart';
@@ -16,6 +17,7 @@ import 'features/certificates/presentation/certificates_view.dart';
 import 'features/capacity/presentation/capacity_view.dart';
 import 'features/router/presentation/smart_router_view.dart';
 import 'features/guardrails/presentation/guardrails_view.dart';
+import 'features/settings/presentation/settings_view.dart';
 
 /// Routes that require an administrator session.
 const _adminRoutes = {
@@ -28,6 +30,7 @@ const _adminRoutes = {
   '/router',
   '/guardrails',
   '/certificates',
+  '/settings',
 };
 
 /// Maps `?tab=` query parameter to tab index for each multi-section dashboard.
@@ -191,6 +194,10 @@ final routerProvider = Provider<GoRouter>((ref) {
               selectedTab: certificatesTabIndex(state.uri.queryParameters['tab']),
             ),
           ),
+          GoRoute(
+            path: '/settings',
+            builder: (context, state) => const SettingsView(),
+          ),
         ],
       ),
     ],
@@ -212,11 +219,20 @@ class SarreraPortalApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    final prefs = ref.watch(preferencesProvider);
+    final platformBrightness = WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    final palette = AppTheme.resolvePalette(prefs.themeMode, platformBrightness);
+    AppTheme.applyPalette(palette);
+
     return MaterialApp.router(
       title: 'Sarrera - Edge Gateway & Governance Portal',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.darkTheme,
+      theme: AppTheme.buildThemeData(palette),
       routerConfig: router,
+      builder: (context, child) => KeyedSubtree(
+        key: ValueKey('sarrera_ui_${palette.id}_${prefs.language.code}'),
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
   }
 }

@@ -172,7 +172,7 @@ class TelemetryView extends ConsumerWidget {
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: users.length,
-                        separatorBuilder: (_, __) => const Divider(color: AppTheme.surfaceBorder, height: 16),
+                        separatorBuilder: (_, __) => Divider(color: AppTheme.surfaceBorder, height: 16),
                         itemBuilder: (context, index) {
                           final u = users[index];
                           final lfEntry = liveUsers[u.userId] as Map?;
@@ -194,7 +194,7 @@ class TelemetryView extends ConsumerWidget {
                                   children: [
                                     Text(u.userAlias ?? u.userId, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                                     Text('${u.company} · ${u.assignedGroupId ?? u.primaryTier}',
-                                        style: const TextStyle(color: AppTheme.textMuted, fontSize: 11)),
+                                        style: TextStyle(color: AppTheme.textMuted, fontSize: 11)),
                                   ],
                                 ),
                               ),
@@ -209,7 +209,7 @@ class TelemetryView extends ConsumerWidget {
                                         Text(UserModel.formatTokens(usedTok),
                                             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                                         Text('Cap: ${UserModel.formatTokens(quotaTok)}',
-                                            style: const TextStyle(fontSize: 10, color: AppTheme.textMuted)),
+                                            style: TextStyle(fontSize: 10, color: AppTheme.textMuted)),
                                       ],
                                     ),
                                     const SizedBox(height: 4),
@@ -271,7 +271,7 @@ class _KpiCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted, letterSpacing: 0.05)),
+                  Text(title, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted, letterSpacing: 0.05)),
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
@@ -285,7 +285,7 @@ class _KpiCard extends StatelessWidget {
               const SizedBox(height: 12),
               Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
               const SizedBox(height: 4),
-              Text(subtitle, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+              Text(subtitle, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
             ],
           ),
         ),
@@ -339,7 +339,7 @@ class _TierTokensChartCard extends StatelessWidget {
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 4),
-            const Text('Monthly token quota caps vs consumed tokens across tiers (Millions of tokens)',
+            Text('Monthly token quota caps vs consumed tokens across tiers (Millions of tokens)',
                 style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
             const SizedBox(height: 24),
             SizedBox(
@@ -357,11 +357,11 @@ class _TierTokensChartCard extends StatelessWidget {
                         getTitlesWidget: (val, meta) {
                           switch (val.toInt()) {
                             case 0:
-                              return Text('Basic (${basicUsedM.toStringAsFixed(1)}M tok)', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary));
+                              return Text('Basic (${basicUsedM.toStringAsFixed(1)}M tok)', style: TextStyle(fontSize: 11, color: AppTheme.textSecondary));
                             case 1:
-                              return Text('Standard (${standardUsedM.toStringAsFixed(1)}M tok)', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary));
+                              return Text('Standard (${standardUsedM.toStringAsFixed(1)}M tok)', style: TextStyle(fontSize: 11, color: AppTheme.textSecondary));
                             case 2:
-                              return Text('Premium (${premiumUsedM.toStringAsFixed(1)}M tok)', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary));
+                              return Text('Premium (${premiumUsedM.toStringAsFixed(1)}M tok)', style: TextStyle(fontSize: 11, color: AppTheme.textSecondary));
                             default:
                               return const SizedBox();
                           }
@@ -372,7 +372,7 @@ class _TierTokensChartCard extends StatelessWidget {
                       sideTitles: SideTitles(
                         showTitles: true,
                         reservedSize: 42,
-                        getTitlesWidget: (val, _) => Text('${val.toInt()}M', style: const TextStyle(fontSize: 10, color: AppTheme.textMuted)),
+                        getTitlesWidget: (val, _) => Text('${val.toInt()}M', style: TextStyle(fontSize: 10, color: AppTheme.textMuted)),
                       ),
                     ),
                     topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
@@ -418,16 +418,16 @@ class _HardwareLatencyCard extends StatelessWidget {
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 4),
-            const Text('Average inference performance across nodes',
+            Text('Average inference performance across nodes',
                 style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
             const SizedBox(height: 20),
-            const _MetricRow(label: 'Avg Time-To-First-Token (TTFT)', value: '~180 ms', color: AppTheme.success),
-            const Divider(color: AppTheme.surfaceBorder, height: 20),
-            const _MetricRow(label: 'Autocomplete Completion Latency', value: '~420 ms', color: AppTheme.primary),
-            const Divider(color: AppTheme.surfaceBorder, height: 20),
-            const _MetricRow(label: 'Routing Policy Latency Overhead', value: '< 10 ms', color: AppTheme.secondary),
-            const Divider(color: AppTheme.surfaceBorder, height: 20),
-            const _MetricRow(label: 'Least-Busy Queue Balancing', value: 'Active (least-busy)', color: AppTheme.accent),
+            _MetricRow(label: 'Avg Time-To-First-Token (TTFT)', value: '~180 ms', color: AppTheme.success),
+            Divider(color: AppTheme.surfaceBorder, height: 20),
+            _MetricRow(label: 'Autocomplete Completion Latency', value: '~420 ms', color: AppTheme.primary),
+            Divider(color: AppTheme.surfaceBorder, height: 20),
+            _MetricRow(label: 'Routing Policy Latency Overhead', value: '< 10 ms', color: AppTheme.secondary),
+            Divider(color: AppTheme.surfaceBorder, height: 20),
+            _MetricRow(label: 'Least-Busy Queue Balancing', value: 'Active (least-busy)', color: AppTheme.accent),
           ],
         ),
       ),
@@ -447,7 +447,7 @@ class _MetricRow extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+        Text(label, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
         Text(value, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: color)),
       ],
     );

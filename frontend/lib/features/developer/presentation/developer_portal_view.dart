@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../core/providers/preferences_provider.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/presentation/account_security_dialog.dart';
+import '../../settings/presentation/settings_dialog.dart';
 import '../../users/domain/user_model.dart';
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;
@@ -16,6 +18,7 @@ class DeveloperPortalView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authProvider);
+    final i18n = ref.watch(i18nProvider);
 
     // If not authenticated or not developer, redirect to login
     if (!auth.isAuthenticated) {
@@ -75,8 +78,8 @@ models:
             ),
             Row(
               children: [
-                const Text(
-                  'Personal Token Quotas & Virtual Key Hub',
+                Text(
+                  i18n.t('dev.subtitle'),
                   style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
                 ),
                 const SizedBox(width: 8),
@@ -89,7 +92,7 @@ models:
                       borderRadius: BorderRadius.circular(4),
                       border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
                     ),
-                    child: const Text(
+                    child: Text(
                       ApiConstants.appVersion,
                       style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: AppTheme.accent),
                     ),
@@ -116,18 +119,25 @@ models:
           TextButton.icon(
             onPressed: () => html.window.open(ApiConstants.docsUrl, '_blank'),
             icon: const Icon(Icons.menu_book_outlined, size: 16),
-            label: const Text('Documentation'),
+            label: Text(i18n.t('landing.docs')),
           ),
           const SizedBox(width: 8),
           TextButton.icon(
             onPressed: () => html.window.open(ApiConstants.getChatUrl(), '_blank'),
             icon: const Icon(Icons.chat_bubble_outline, size: 16),
-            label: const Text('Launch Chat WebUI'),
+            label: Text(i18n.t('landing.cta_chat')),
           ),
           const SizedBox(width: 8),
           IconButton(
+            key: const ValueKey('dev_settings_gear'),
+            icon: Icon(Icons.settings_outlined, size: 20, color: AppTheme.textSecondary),
+            tooltip: i18n.t('topbar.settings_tooltip'),
+            onPressed: () => SettingsDialog.show(context),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
             icon: const Icon(Icons.logout, size: 20),
-            tooltip: 'Sign Out',
+            tooltip: i18n.t('topbar.sign_out'),
             onPressed: () {
               ref.read(authProvider.notifier).logout();
               context.go('/');
@@ -161,7 +171,7 @@ models:
                         CircleAvatar(
                           radius: 28,
                           backgroundColor: AppTheme.primary.withValues(alpha: 0.2),
-                          child: const Icon(Icons.person, size: 32, color: AppTheme.primaryLight),
+                          child: Icon(Icons.person, size: 32, color: AppTheme.primaryLight),
                         ),
                         const SizedBox(width: 18),
                         Expanded(
@@ -246,9 +256,9 @@ models:
                                     children: [
                                       Text(
                                         auth.isGroupMember ? 'CONSUMO INDIVIDUAL DE TOKENS' : 'CONSUMO MENSUAL DE TOKENS',
-                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted),
+                                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted),
                                       ),
-                                      const Icon(Icons.token_outlined, size: 18, color: AppTheme.primary),
+                                      Icon(Icons.token_outlined, size: 18, color: AppTheme.primary),
                                     ],
                                   ),
                                   const SizedBox(height: 12),
@@ -269,7 +279,7 @@ models:
                                   const SizedBox(height: 8),
                                   Text(
                                     '${((1 - progress) * 100).toStringAsFixed(0)}% disponible de tu cuota de tokens',
-                                    style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                                    style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
                                   ),
                                 ],
                               ),
@@ -287,7 +297,7 @@ models:
                                   children: [
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: const [
+                                      children: [
                                         Text('POOL DE TOKENS DEL GRUPO',
                                             style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted)),
                                         Icon(Icons.corporate_fare, size: 18, color: AppTheme.secondary),
@@ -311,7 +321,7 @@ models:
                                     const SizedBox(height: 8),
                                     Text(
                                       '${((1 - (auth.groupBudgetProgressPercentage / 100.0)) * 100).toStringAsFixed(0)}% disponible en el pool del grupo',
-                                      style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                                      style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
                                     ),
                                   ],
                                 ),
@@ -330,7 +340,7 @@ models:
                                   children: [
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: const [
+                                      children: [
                                         Text('ACTIVE RATE LIMITS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted)),
                                         Icon(Icons.speed, size: 18, color: AppTheme.secondary),
                                       ],
@@ -342,7 +352,7 @@ models:
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
-                                              const Text('Request Throttle', style: TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+                                              Text('Request Throttle', style: TextStyle(fontSize: 11, color: AppTheme.textMuted)),
                                               const SizedBox(height: 2),
                                               Text('${auth.rpmLimit} RPM', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                                             ],
@@ -352,7 +362,7 @@ models:
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
-                                              const Text('Token Velocity', style: TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+                                              Text('Token Velocity', style: TextStyle(fontSize: 11, color: AppTheme.textMuted)),
                                               const SizedBox(height: 2),
                                               Text('${(auth.tpmLimit / 1000).round()}k TPM', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                                             ],
@@ -361,7 +371,7 @@ models:
                                       ],
                                     ),
                                     const SizedBox(height: 14),
-                                    const Text('LiteLLM enforces sub-millisecond throttle to protect shared GPUs',
+                                    Text('LiteLLM enforces sub-millisecond throttle to protect shared GPUs',
                                         style: TextStyle(fontSize: 11, color: AppTheme.textMuted)),
                                   ],
                                 ),
@@ -382,7 +392,7 @@ models:
                       children: [
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: const [
+                          children: [
                             Text('Your Active Virtual API Key', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
                             Icon(Icons.key, size: 18, color: AppTheme.secondary),
                           ],
@@ -400,7 +410,7 @@ models:
                               Expanded(
                                 child: Text(
                                   apiKey,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: 'monospace',
                                     fontSize: 13,
                                     fontWeight: FontWeight.bold,
@@ -435,7 +445,7 @@ models:
                       children: [
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: const [
+                          children: [
                             Text(
                               'Portales Autorizados (RBAC + Single Sign-On)',
                               style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
@@ -444,7 +454,7 @@ models:
                           ],
                         ),
                         const SizedBox(height: 4),
-                        const Text(
+                        Text(
                           'Todos los portales de Sarrera requieren sesión autenticada y verifican tus permisos RBAC por usuario/grupo con inicio de sesión único (SSO):',
                           style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                         ),
@@ -476,7 +486,7 @@ models:
                       children: [
                         Text('Your Authorized Models ($teamId)', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                         const SizedBox(height: 4),
-                        const Text('Models whitelisted for your engineering subscription tier', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                        Text('Models whitelisted for your engineering subscription tier', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
                         const SizedBox(height: 16),
                         Wrap(
                           spacing: 12,
@@ -516,7 +526,7 @@ models:
                           children: [
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
-                              children: const [
+                              children: [
                                 Text('Personalized VS Code Continue Config (YAML)',
                                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                                 SizedBox(height: 2),
@@ -614,7 +624,7 @@ class _ModelBadge extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          Text(desc, style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+          Text(desc, style: TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
         ],
       ),
     );
@@ -670,7 +680,7 @@ class _PortalSsoCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          Text(desc, style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+          Text(desc, style: TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
           const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,
@@ -686,7 +696,7 @@ class _PortalSsoCard extends StatelessWidget {
                       color: AppTheme.surface,
                       borderRadius: BorderRadius.circular(6),
                     ),
-                    child: const Text(
+                    child: Text(
                       'No autorizado en tu perfil RBAC',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 10, color: AppTheme.textMuted),

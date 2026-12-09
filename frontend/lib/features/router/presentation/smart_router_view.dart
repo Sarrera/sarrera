@@ -36,7 +36,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
   bool _simulating = false;
   Map<String, dynamic>? _simResult;
 
-  static const Map<String, Map<String, dynamic>> _modeMeta = {
+  static Map<String, Map<String, dynamic>> get _modeMeta => {
     'auto_only': {
       'title': 'Modo A · Solo sarrera-auto',
       'short': 'SOLO AUTO',
@@ -128,7 +128,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
       _lastUpdatedAt = -1;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('Configuración de Smart Model Router guardada y aplicada en caliente'),
             backgroundColor: AppTheme.success,
           ),
@@ -205,7 +205,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.error_outline, color: AppTheme.error, size: 42),
+            Icon(Icons.error_outline, color: AppTheme.error, size: 42),
             const SizedBox(height: 12),
             Text('Error cargando Smart Model Router: $err'),
             const SizedBox(height: 12),
@@ -222,7 +222,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.auto_awesome_outlined, size: 48, color: AppTheme.textMuted),
+                Icon(Icons.auto_awesome_outlined, size: 48, color: AppTheme.textMuted),
                 const SizedBox(height: 12),
                 const Text('No se pudo obtener el estado del Smart Model Router'),
                 const SizedBox(height: 12),
@@ -247,7 +247,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
             // Header
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: AppTheme.surface,
                 border: Border(bottom: BorderSide(color: AppTheme.surfaceBorder)),
               ),
@@ -274,7 +274,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                         children: [
                           Row(
                             children: [
-                              const Text(
+                              Text(
                                 'Smart Model Router',
                                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
                               ),
@@ -296,7 +296,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                             ],
                           ),
                           const SizedBox(height: 3),
-                          const Text(
+                          Text(
                             'Selección inteligente de modelo por intención, capacidad de tier, salud de nodos y VRAM caliente',
                             style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                           ),
@@ -394,7 +394,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
+                        children: [
                           Text(
                             'Activación del Smart Model Router',
                             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
@@ -418,9 +418,9 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                const Divider(color: AppTheme.surfaceBorder),
+                Divider(color: AppTheme.surfaceBorder),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'Perfiles rápidos (1-Click Presets)',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textSecondary),
                 ),
@@ -432,7 +432,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                     final pm = (p as Map).cast<String, dynamic>();
                     return OutlinedButton.icon(
                       onPressed: _saving ? null : () => _applyPreset(pm['id'].toString()),
-                      icon: const Icon(Icons.flash_on, size: 15, color: AppTheme.accent),
+                      icon: Icon(Icons.flash_on, size: 15, color: AppTheme.accent),
                       label: Text(pm['name']?.toString() ?? pm['id'].toString()),
                     );
                   }).toList(),
@@ -494,7 +494,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                       const SizedBox(height: 8),
                       Text(
                         meta['desc'].toString(),
-                        style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.4),
+                        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.4),
                       ),
                     ],
                   ),
@@ -532,7 +532,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 children: [
-                  const Icon(Icons.balance, color: AppTheme.secondary, size: 18),
+                  Icon(Icons.balance, color: AppTheme.secondary, size: 18),
                   const SizedBox(width: 10),
                   const Expanded(
                     child: Text(
@@ -596,7 +596,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      Text(meta['desc'].toString(), style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
+                      Text(meta['desc'].toString(), style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
                     ],
                   ),
                 ),
@@ -619,7 +619,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.psychology_alt, color: AppTheme.accent, size: 20),
+                          Icon(Icons.psychology_alt, color: AppTheme.accent, size: 20),
                           const SizedBox(width: 8),
                           const Expanded(
                             child: Text(
@@ -640,7 +640,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      const Text(
+                      Text(
                         'Las reglas heurísticas clasifican en <2 ms. Si la confianza es inferior al umbral, un Mini-LLM local resuelve la ambigüedad (con fallback seguro si hay timeout).',
                         style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                       ),
@@ -701,7 +701,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                               children: [
                                 Text(
                                   'Umbral confianza Mini-LLM: ${(((llmCfg['confidence_threshold'] as num?) ?? 0.72) * 100).round()}%',
-                                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                                 ),
                                 Slider(
                                   value: ((llmCfg['confidence_threshold'] as num?)?.toDouble() ?? 0.72).clamp(0.5, 0.95),
@@ -725,7 +725,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                               children: [
                                 Text(
                                   'Timeout máximo: ${((llmCfg['timeout_sec'] as num?) ?? 2.5).toStringAsFixed(1)}s',
-                                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                                 ),
                                 Slider(
                                   value: ((llmCfg['timeout_sec'] as num?)?.toDouble() ?? 2.5).clamp(0.5, 5.0),
@@ -757,7 +757,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
+                      Row(
                         children: [
                           Icon(Icons.notifications_active_outlined, color: AppTheme.secondary, size: 20),
                           SizedBox(width: 8),
@@ -829,7 +829,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: categories.length,
-            separatorBuilder: (_, _) => const Divider(color: AppTheme.surfaceBorder, height: 1),
+            separatorBuilder: (_, _) => Divider(color: AppTheme.surfaceBorder, height: 1),
             itemBuilder: (context, idx) {
               final cat = (categories[idx] as Map).cast<String, dynamic>();
               final cid = cat['id'].toString();
@@ -864,7 +864,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(cat['name'].toString(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                          Text(cat['description'].toString(), style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
+                          Text(cat['description'].toString(), style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
                         ],
                       ),
                     ),
@@ -932,7 +932,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 6),
-        const Text(
+        Text(
           'Ajusta el Tier mínimo requerido, coste relativo o habilitación de cada modelo. Pulsa Guardar cambios tras editar.',
           style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
         ),
@@ -966,7 +966,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                             child: Text(mName, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                           ),
                           if (isWarm)
-                            const _StatusBadge(label: 'VRAM CALIENTE', color: AppTheme.warning),
+                            _StatusBadge(label: 'VRAM CALIENTE', color: AppTheme.warning),
                           const SizedBox(width: 6),
                           _StatusBadge(
                             label: healthy ? '${tele['free_slots'] ?? 0}/${tele['max_slots'] ?? 0} SLOTS' : 'OFFLINE',
@@ -977,7 +977,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                       const SizedBox(height: 4),
                       Text(
                         'Backend: ${(m['backend_models'] as List?)?.join(', ') ?? m['backend_model']} · Nodo: ${tele['best_node_name'] ?? '-'}',
-                        style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+                        style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
                       ),
                       const SizedBox(height: 12),
                       Row(
@@ -1078,7 +1078,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'Cuando el cliente solicite explícitamente alguno de estos modelos, el router nunca lo reescribirá.',
                   style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
@@ -1114,7 +1114,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                 ),
                 const SizedBox(height: 12),
                 if (bypassList.isEmpty)
-                  const Text('Ningún modelo en bypass.', style: TextStyle(fontSize: 12, color: AppTheme.textMuted))
+                  Text('Ningún modelo en bypass.', style: TextStyle(fontSize: 12, color: AppTheme.textMuted))
                 else
                   Wrap(
                     spacing: 8,
@@ -1196,7 +1196,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'Prueba cómo clasifica y puntúa Sarrera cada petición contra la salud real del clúster antes de cambiar la configuración.',
                   style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
@@ -1206,7 +1206,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                   runSpacing: 8,
                   children: samples.map((s) {
                     return ActionChip(
-                      avatar: const Icon(Icons.play_arrow, size: 15, color: AppTheme.primaryLight),
+                      avatar: Icon(Icons.play_arrow, size: 15, color: AppTheme.primaryLight),
                       label: Text(s['label'].toString(), style: const TextStyle(fontSize: 12)),
                       onPressed: () {
                         setState(() {
@@ -1366,7 +1366,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const Icon(Icons.check_circle, color: AppTheme.success, size: 22),
+                Icon(Icons.check_circle, color: AppTheme.success, size: 22),
                 Text(
                   'Modelo elegido: ${res['selected_model']}',
                   style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
@@ -1379,7 +1379,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
               ],
             ),
             const SizedBox(height: 8),
-            Text(res['reason']?.toString() ?? '', style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary)),
+            Text(res['reason']?.toString() ?? '', style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary)),
             if (banner.isNotEmpty) ...[
               const SizedBox(height: 14),
               const Text('Vista previa de notificación SSE al cliente:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
@@ -1392,7 +1392,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: AppTheme.surfaceBorder),
                 ),
-                child: Text(banner.trim(), style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: AppTheme.secondary)),
+                child: Text(banner.trim(), style: TextStyle(fontFamily: 'monospace', fontSize: 12, color: AppTheme.secondary)),
               ),
             ],
             if (candidates.isNotEmpty) ...[
@@ -1446,7 +1446,7 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: headers.entries
-                      .map((e) => Text('${e.key}: ${e.value}', style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: AppTheme.textSecondary)))
+                      .map((e) => Text('${e.key}: ${e.value}', style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: AppTheme.textSecondary)))
                       .toList(),
                 ),
               ),
@@ -1510,14 +1510,14 @@ class _SmartRouterViewState extends ConsumerState<SmartRouterView> {
                     const SizedBox(width: 8),
                     OutlinedButton.icon(
                       onPressed: () => ref.read(routerStatusProvider.notifier).clearHistory(resetCounters: true),
-                      icon: const Icon(Icons.restart_alt, size: 15, color: AppTheme.error),
+                      icon: Icon(Icons.restart_alt, size: 15, color: AppTheme.error),
                       label: const Text('Resetear KPIs'),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
                 if (history.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: 20),
                     child: Center(child: Text('Sin decisiones registradas aún. Envía peticiones a `sarrera-auto` o usa el Simulador.', style: TextStyle(color: AppTheme.textMuted))),
                   )
@@ -1599,7 +1599,7 @@ class _KpiTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
+          Text(title, style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
           const SizedBox(height: 6),
           Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: color)),
         ],
@@ -1630,7 +1630,7 @@ class _DistributionCard extends StatelessWidget {
             Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
             const SizedBox(height: 12),
             if (entries.isEmpty)
-              const Text('Sin datos aún.', style: TextStyle(fontSize: 12, color: AppTheme.textMuted))
+              Text('Sin datos aún.', style: TextStyle(fontSize: 12, color: AppTheme.textMuted))
             else
               ...entries.map((e) {
                 final cnt = (e.value as num?)?.toInt() ?? 0;

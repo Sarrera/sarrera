@@ -81,7 +81,7 @@ class _LoginDialogState extends ConsumerState<LoginDialog> {
       if (success) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('✅ Sesión iniciada correctamente como Administrador'),
             backgroundColor: AppTheme.success,
           ),
@@ -106,7 +106,7 @@ class _LoginDialogState extends ConsumerState<LoginDialog> {
       backgroundColor: AppTheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppTheme.surfaceBorder),
+        side: BorderSide(color: AppTheme.surfaceBorder),
       ),
       child: Container(
         width: 440,
@@ -123,7 +123,7 @@ class _LoginDialogState extends ConsumerState<LoginDialog> {
                     color: AppTheme.primary.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.security, color: AppTheme.primary, size: 24),
+                  child: Icon(Icons.security, color: AppTheme.primary, size: 24),
                 ),
                 const SizedBox(width: 14),
                 Column(
@@ -156,12 +156,12 @@ class _LoginDialogState extends ConsumerState<LoginDialog> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.error_outline, color: AppTheme.error, size: 20),
+                      Icon(Icons.error_outline, color: AppTheme.error, size: 20),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           _errorMessage!,
-                          style: const TextStyle(color: AppTheme.error, fontSize: 13),
+                          style: TextStyle(color: AppTheme.error, fontSize: 13),
                         ),
                       ),
                     ],

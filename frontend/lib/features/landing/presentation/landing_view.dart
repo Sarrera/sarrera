@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/api_constants.dart';
+import '../../../core/providers/preferences_provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../settings/presentation/settings_dialog.dart';
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;
 
-class LandingView extends StatefulWidget {
+class LandingView extends ConsumerStatefulWidget {
   const LandingView({super.key});
 
   @override
-  State<LandingView> createState() => _LandingViewState();
+  ConsumerState<LandingView> createState() => _LandingViewState();
 }
 
-class _LandingViewState extends State<LandingView> {
+class _LandingViewState extends ConsumerState<LandingView> {
   int _clientSetupTab = 0; // 0: VS Code (YAML), 1: OpenAI, 2: ChatGPT / WebUI, 3: Cursor, 4: Cline, 5: Python & cURL
 
   String get _gatewayBaseUrl {
@@ -141,6 +144,7 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
 
   @override
   Widget build(BuildContext context) {
+    final i18n = ref.watch(i18nProvider);
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
@@ -164,7 +168,7 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
                 ),
                 Row(
                   children: [
-                    const Text(
+                    Text(
                       'Enterprise Local AI Gateway',
                       style: TextStyle(fontSize: 10, color: AppTheme.textMuted),
                     ),
@@ -179,7 +183,7 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
                           borderRadius: BorderRadius.circular(4),
                           border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
                         ),
-                        child: const Text(
+                        child: Text(
                           ApiConstants.appVersion,
                           style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: AppTheme.accent),
                         ),
@@ -194,17 +198,23 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
         actions: [
           TextButton(
             onPressed: () => html.window.open(ApiConstants.getChatUrl(), '_blank'),
-            child: const Text('ChatGPT / Open WebUI', style: TextStyle(fontSize: 13, color: AppTheme.textSecondary)),
+            child: Text(i18n.t('landing.chat'), style: TextStyle(fontSize: 13, color: AppTheme.textSecondary)),
           ),
           TextButton(
             onPressed: () => html.window.open(ApiConstants.docsUrl, '_blank'),
-            child: const Text('Documentation', style: TextStyle(fontSize: 13, color: AppTheme.textSecondary)),
+            child: Text(i18n.t('landing.docs'), style: TextStyle(fontSize: 13, color: AppTheme.textSecondary)),
           ),
-          const SizedBox(width: 12),
+          IconButton(
+            key: const ValueKey('landing_settings_gear'),
+            icon: Icon(Icons.settings_outlined, size: 20, color: AppTheme.textSecondary),
+            tooltip: i18n.t('topbar.settings_tooltip'),
+            onPressed: () => SettingsDialog.show(context),
+          ),
+          const SizedBox(width: 8),
           ElevatedButton.icon(
             onPressed: () => context.go('/login'),
             icon: const Icon(Icons.login, size: 16),
-            label: const Text('Sign In / Portal'),
+            label: Text(i18n.t('landing.signin')),
             style: ElevatedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             ),
@@ -219,11 +229,11 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 64),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 gradient: RadialGradient(
                   center: Alignment.topCenter,
                   radius: 1.2,
-                  colors: [Color(0xFF1E1B4B), Color(0xFF0B0F19)],
+                  colors: [AppTheme.heroGradientStart, AppTheme.heroGradientEnd],
                 ),
                 border: Border(bottom: BorderSide(color: AppTheme.surfaceBorder)),
               ),
@@ -239,13 +249,13 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(color: AppTheme.primary.withValues(alpha: 0.4)),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.shield_outlined, size: 14, color: AppTheme.secondary),
-                            SizedBox(width: 8),
+                            const SizedBox(width: 8),
                             Text(
-                              'Air-Gapped Privacy · OpenAI & ChatGPT Compatible · Multi-Node Load Balancing',
+                              i18n.t('landing.hero_badge'),
                               style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.primaryLight),
                             ),
                           ],
@@ -253,20 +263,20 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
                       ),
                       const SizedBox(height: 24),
                       Text(
-                        'Enterprise Local AI Gateway\n& IDE Integration Hub',
+                        i18n.t('landing.hero_title'),
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.displayMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                               height: 1.15,
-                              color: Colors.white,
+                              color: AppTheme.textPrimary,
                             ),
                       ),
                       const SizedBox(height: 18),
                       Text(
-                        'Conecta VS Code, OpenAI SDK, clientes ChatGPT, Cursor y Cline a tu infraestructura privada local. Sarrera balancea las peticiones entre tus nodos Ollama/vLLM y registra trazas en tiempo real.',
+                        i18n.t('landing.hero_subtitle'),
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                              color: const Color(0xFF94A3B8),
+                              color: AppTheme.textSecondary,
                               fontSize: 16,
                               height: 1.5,
                             ),
@@ -280,7 +290,7 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
                           ElevatedButton.icon(
                             onPressed: () => context.go('/login'),
                             icon: const Icon(Icons.login, size: 18),
-                            label: const Text('Acceder al Portal'),
+                            label: Text(i18n.t('landing.cta_portal')),
                             style: ElevatedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                             ),
@@ -288,7 +298,7 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
                           OutlinedButton.icon(
                             onPressed: () => html.window.open(ApiConstants.getChatUrl(), '_blank'),
                             icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                            label: const Text('Abrir Chat WebUI'),
+                            label: Text(i18n.t('landing.cta_chat')),
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                             ),
@@ -296,7 +306,7 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
                           OutlinedButton.icon(
                             onPressed: () => context.go('/admin'),
                             icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
-                            label: const Text('Administración del Clúster'),
+                            label: Text(i18n.t('landing.cta_admin')),
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                             ),
@@ -324,10 +334,10 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
                           color: AppTheme.secondary.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Icon(Icons.laptop_chromebook, color: AppTheme.secondary, size: 20),
+                        child: Icon(Icons.laptop_chromebook, color: AppTheme.secondary, size: 20),
                       ),
                       const SizedBox(width: 12),
-                      const Column(
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('Ejemplos de Configuración por Plataforma',
@@ -373,7 +383,7 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
                               Expanded(
                                 child: Text(
                                   _getTabSnippetTitle(),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.bold,
                                     color: AppTheme.textSecondary,
@@ -433,7 +443,7 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
                         style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 6),
-                      const Text(
+                      Text(
                         'Parámetros de conexión estándar compatibles con cualquier librería o cliente OpenAI / ChatGPT',
                         style: TextStyle(color: AppTheme.textMuted, fontSize: 13),
                       ),
@@ -500,7 +510,7 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 border: Border(top: BorderSide(color: AppTheme.surfaceBorder)),
               ),
               child: Center(
@@ -513,7 +523,7 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
                         children: [
                           Image.asset('assets/sarrera-icon.png', width: 20, height: 20),
                           const SizedBox(width: 8),
-                          const Text(
+                          Text(
                             'Sarrera Edge Gateway',
                             style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.textSecondary),
                           ),
@@ -527,7 +537,7 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
                                 borderRadius: BorderRadius.circular(4),
                                 border: Border.all(color: AppTheme.surfaceBorder),
                               ),
-                              child: const Text(
+                              child: Text(
                                 ApiConstants.appVersion,
                                 style: TextStyle(fontSize: 10, fontFamily: 'monospace', color: AppTheme.textMuted),
                               ),
@@ -539,17 +549,17 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
                         children: [
                           TextButton(
                             onPressed: () => html.window.open(ApiConstants.docsUrl, '_blank'),
-                            child: const Text('GitHub Pages Docs', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                            child: Text('GitHub Pages Docs', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
                           ),
                           const SizedBox(width: 8),
                           TextButton(
                             onPressed: () => html.window.open(ApiConstants.changelogUrl, '_blank'),
-                            child: const Text('Changelog (SemVer)', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                            child: Text('Changelog (SemVer)', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
                           ),
                           const SizedBox(width: 8),
                           TextButton(
                             onPressed: () => html.window.open('https://github.com/Sarrera/sarrera', '_blank'),
-                            child: const Text('GitHub Repo', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                            child: Text('GitHub Repo', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
                           ),
                         ],
                       ),
@@ -669,8 +679,8 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
               const SizedBox(height: 12),
               Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
-              Text(description, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.4)),
-              const Divider(color: AppTheme.surfaceBorder, height: 24),
+              Text(description, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.4)),
+              Divider(color: AppTheme.surfaceBorder, height: 24),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: items.map((item) {
@@ -679,7 +689,7 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.only(top: 2),
                           child: Icon(Icons.check_circle_outline, size: 14, color: AppTheme.success),
                         ),
@@ -687,7 +697,7 @@ curl -sk $_gatewayBaseUrl/chat/completions \\
                         Expanded(
                           child: Text(
                             item,
-                            style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: AppTheme.textPrimary),
+                            style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: AppTheme.textPrimary),
                           ),
                         ),
                       ],

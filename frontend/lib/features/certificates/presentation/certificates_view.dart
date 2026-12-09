@@ -224,7 +224,7 @@ class _CertificatesViewState extends State<CertificatesView> {
           title: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(Icons.description_outlined, color: AppTheme.secondary),
                   SizedBox(width: 10),
@@ -261,7 +261,7 @@ class _CertificatesViewState extends State<CertificatesView> {
               child: SingleChildScrollView(
                 child: SelectableText(
                   mdText,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'monospace',
                     fontSize: 12,
                     color: AppTheme.textPrimary,
@@ -320,7 +320,7 @@ class _CertificatesViewState extends State<CertificatesView> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           backgroundColor: AppTheme.surface,
-          title: const Row(
+          title: Row(
             children: [
               Icon(Icons.notification_important, color: AppTheme.warning),
               SizedBox(width: 10),
@@ -338,7 +338,7 @@ class _CertificatesViewState extends State<CertificatesView> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Genera un expediente forense inmutable con cálculo automático de los plazos legales europeos: Alerta Temprana (24h), Notificación Completa CSIRT (72h) e Informe Final DORA (30 días).',
                   style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
@@ -518,7 +518,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                           border: Border.all(
                               color: AppTheme.success.withValues(alpha: 0.4)),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.verified,
@@ -538,7 +538,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'Activa o desactiva políticas de seguridad en vivo y exporta informes forenses firmados en Markdown (.MD) y PDF (.PDF).',
                     style:
                         TextStyle(fontSize: 13, color: AppTheme.textSecondary),
@@ -692,7 +692,7 @@ class _CertificatesViewState extends State<CertificatesView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 11, color: AppTheme.textSecondary)),
                 const SizedBox(height: 3),
                 Text(value,
@@ -704,7 +704,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                 Text(subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 10, color: AppTheme.textMuted)),
               ],
             ),
@@ -739,7 +739,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -818,7 +818,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                                 children: [
                                   Text(
                                     m['name']?.toString() ?? pid,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13,
                                       color: AppTheme.textPrimary,
@@ -827,13 +827,13 @@ class _CertificatesViewState extends State<CertificatesView> {
                                   const SizedBox(height: 3),
                                   Text(
                                     m['framework']?.toString() ?? '',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 11, color: AppTheme.accent),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
                                     m['description']?.toString() ?? '',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 11,
                                         color: AppTheme.textSecondary),
                                   ),
@@ -873,7 +873,7 @@ class _CertificatesViewState extends State<CertificatesView> {
           ),
           const SizedBox(height: 24),
 
-          const Text(
+          Text(
             '1. Marcos Normativos Europeos Obligatorios',
             style: TextStyle(
                 fontSize: 16,
@@ -908,7 +908,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                           Expanded(
                             child: Text(
                               m['name']?.toString() ?? '',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
                                 color: AppTheme.textPrimary,
@@ -941,7 +941,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                       const SizedBox(height: 4),
                       Text(
                         'Ámbito: ${m['scope'] ?? ''}',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 11, color: AppTheme.accent),
                       ),
                       const SizedBox(height: 10),
@@ -962,7 +962,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                                 Expanded(
                                   child: Text(
                                     r.toString(),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 12,
                                         color: AppTheme.textSecondary),
                                   ),
@@ -977,7 +977,7 @@ class _CertificatesViewState extends State<CertificatesView> {
             }).toList(),
           ),
           const SizedBox(height: 28),
-          const Text(
+          Text(
             '2. Capas y Sistemas Técnicos Desplegados en Sarrera',
             style: TextStyle(
                 fontSize: 16,
@@ -998,7 +998,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                 final policyId = m['policy_id']?.toString();
                 return Container(
                   padding: const EdgeInsets.all(16),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     border: Border(
                         bottom: BorderSide(color: AppTheme.surfaceBorder)),
                   ),
@@ -1012,7 +1012,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                           children: [
                             Text(
                               m['layer']?.toString() ?? '',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
                                 color: AppTheme.textPrimary,
@@ -1047,7 +1047,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                         flex: 3,
                         child: Text(
                           m['components']?.toString() ?? '',
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 12, color: AppTheme.textPrimary),
                         ),
                       ),
@@ -1056,7 +1056,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                         flex: 2,
                         child: Text(
                           m['eu_purpose']?.toString() ?? '',
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 12, color: AppTheme.textSecondary),
                         ),
                       ),
@@ -1077,7 +1077,7 @@ class _CertificatesViewState extends State<CertificatesView> {
             ),
           ),
           const SizedBox(height: 28),
-          const Text(
+          Text(
             '3. Estándares y Marcos de Certificación Aplicables',
             style: TextStyle(
                 fontSize: 16,
@@ -1102,7 +1102,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                     children: [
                       Text(
                         m['standard']?.toString() ?? '',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
                             color: AppTheme.accent),
@@ -1110,13 +1110,13 @@ class _CertificatesViewState extends State<CertificatesView> {
                       const SizedBox(height: 6),
                       Text(
                         'Controles: ${m['controls_mapped'] ?? ''}',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 11, color: AppTheme.textPrimary),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         m['scope']?.toString() ?? '',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 11, color: AppTheme.textSecondary),
                       ),
                     ],
@@ -1141,7 +1141,7 @@ class _CertificatesViewState extends State<CertificatesView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Expedientes de Incidentes Significativos (NIS2 Art. 23: Alerta 24h / Reporte 72h & DORA Art. 19)',
                 style: TextStyle(
                     fontSize: 15,
@@ -1165,7 +1165,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: AppTheme.surfaceBorder),
               ),
-              child: const Row(
+              child: Row(
                 children: [
                   Icon(Icons.check_circle_outline,
                       color: AppTheme.success, size: 20),
@@ -1200,14 +1200,14 @@ class _CertificatesViewState extends State<CertificatesView> {
                       children: [
                         Text(
                           '${m['id']} — ${m['title']}',
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
                               color: AppTheme.warning),
                         ),
                         Text(
                           'Severidad: ${m['severity']} · Estado: ${m['status']}',
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
                               color: AppTheme.textPrimary),
@@ -1216,22 +1216,22 @@ class _CertificatesViewState extends State<CertificatesView> {
                     ),
                     const SizedBox(height: 6),
                     Text(m['summary']?.toString() ?? '',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 12, color: AppTheme.textSecondary)),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 16,
                       children: [
                         Text('Detectado: ${m['detected_at']}',
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 11, color: AppTheme.textMuted)),
                         Text(
                             'SLA Alerta Temprana (24h): ${m['nis2_early_warning_24h_deadline']}',
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 11, color: AppTheme.accent)),
                         Text(
                             'SLA Notificación CSIRT (72h): ${m['nis2_incident_notification_72h_deadline']}',
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 11, color: AppTheme.secondary)),
                       ],
                     ),
@@ -1243,7 +1243,7 @@ class _CertificatesViewState extends State<CertificatesView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Cadena Inmutable de Auditoría SIEM (SHA-256 Hash-Chain & Formato CEF:0)',
                 style: TextStyle(
                     fontSize: 15,
@@ -1252,7 +1252,7 @@ class _CertificatesViewState extends State<CertificatesView> {
               ),
               Text(
                 'Último Hash: ${chainIntegrity['head_hash']?.toString().substring(0, 16) ?? 'GENESIS'}...',
-                style: const TextStyle(
+                style: TextStyle(
                     fontFamily: 'monospace',
                     fontSize: 11,
                     color: AppTheme.secondary),
@@ -1274,7 +1274,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                 return Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     border: Border(
                         bottom: BorderSide(color: AppTheme.surfaceBorder)),
                   ),
@@ -1286,7 +1286,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                         children: [
                           Text(
                             '#${m['seq']} [${m['timestamp']}] ${m['event_type']} — Actor: ${m['actor']} (${m['source_ip']}) -> ${m['outcome']}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: 'monospace',
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
@@ -1295,7 +1295,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                           ),
                           Text(
                             m['framework']?.toString() ?? '',
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 11, color: AppTheme.accent),
                           ),
                         ],
@@ -1303,7 +1303,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                       const SizedBox(height: 4),
                       Text(
                         m['cef']?.toString() ?? '',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontFamily: 'monospace',
                             fontSize: 11,
                             color: AppTheme.textSecondary),
@@ -1311,7 +1311,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                       const SizedBox(height: 2),
                       Text(
                         'SHA-256: $hash  (prev: ${prev.length >= 16 ? prev.substring(0, 16) : prev}...)',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontFamily: 'monospace',
                             fontSize: 10,
                             color: AppTheme.secondary),
@@ -1339,7 +1339,7 @@ class _CertificatesViewState extends State<CertificatesView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -1390,7 +1390,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                   children: [
                     Text(
                       '${m['name']} (${m['version']})',
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                           color: AppTheme.textPrimary),
@@ -1398,7 +1398,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                     const SizedBox(height: 4),
                     Text(
                       m['purl']?.toString() ?? '',
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontFamily: 'monospace',
                           fontSize: 11,
                           color: AppTheme.secondary),
@@ -1406,7 +1406,7 @@ class _CertificatesViewState extends State<CertificatesView> {
                     const SizedBox(height: 4),
                     Text(
                       m['description']?.toString() ?? '',
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 11, color: AppTheme.textSecondary),
                     ),
                   ],
@@ -1415,7 +1415,7 @@ class _CertificatesViewState extends State<CertificatesView> {
             }).toList(),
           ),
           const SizedBox(height: 24),
-          const Text(
+          Text(
             'Continuidad de Negocio, Copias Inmutables y Estrategia 3-2-1 (NIS2 Art. 21.2.c / DORA Art. 11)',
             style: TextStyle(
                 fontSize: 15,
@@ -1431,7 +1431,7 @@ class _CertificatesViewState extends State<CertificatesView> {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: AppTheme.surfaceBorder),
             ),
-            child: const SelectableText(
+            child: SelectableText(
               '''# Ejecutar Backup Forense 3-2-1 con Manifiesto SHA-256 y Cifrado AES-256-CBC (PBKDF2 100k iteraciones):
 BACKUP_PASSPHRASE="clave-soberana-nis2-aes256" ./scripts/backup-drp.sh
 
@@ -1508,7 +1508,7 @@ BACKUP_PASSPHRASE="clave-soberana-nis2-aes256" ./scripts/backup-drp.sh
                                         fontSize: 13)),
                                 const SizedBox(height: 4),
                                 Text(item['desc'],
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 12,
                                         color: AppTheme.textSecondary)),
                               ],
@@ -1563,7 +1563,7 @@ BACKUP_PASSPHRASE="clave-soberana-nis2-aes256" ./scripts/backup-drp.sh
                       ),
                       child: Text(
                         snippet,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontFamily: 'monospace',
                             fontSize: 13,
                             color: AppTheme.secondary),

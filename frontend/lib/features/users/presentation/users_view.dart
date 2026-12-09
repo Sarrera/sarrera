@@ -96,7 +96,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                       }
                       _showCreateOrEditGroupDialog(context);
                     },
-                    icon: const Icon(Icons.corporate_fare, size: 18, color: AppTheme.secondary),
+                    icon: Icon(Icons.corporate_fare, size: 18, color: AppTheme.secondary),
                     label: const Text('+ Nuevo Grupo'),
                   ),
                   ElevatedButton.icon(
@@ -361,12 +361,12 @@ class _UsersViewState extends ConsumerState<UsersView> {
                   child: Center(
                     child: Column(
                       children: [
-                        const Icon(Icons.people_outline, size: 48, color: AppTheme.textMuted),
+                        Icon(Icons.people_outline, size: 48, color: AppTheme.textMuted),
                         const SizedBox(height: 12),
                         const Text('No hay usuarios que coincidan con el filtro',
                             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                         const SizedBox(height: 8),
-                        const Text(
+                        Text(
                           'Crea un usuario local o sincroniza usuarios desde un directorio AD / LDAP.',
                           style: TextStyle(color: AppTheme.textSecondary),
                         ),
@@ -460,7 +460,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                           ),
                           Text(
                             '(@${user.userId})',
-                            style: const TextStyle(fontSize: 12, color: AppTheme.textMuted, fontFamily: 'monospace'),
+                            style: TextStyle(fontSize: 12, color: AppTheme.textMuted, fontFamily: 'monospace'),
                           ),
                           // Role Badge
                           _buildBadge(
@@ -524,11 +524,11 @@ class _UsersViewState extends ConsumerState<UsersView> {
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.email_outlined, size: 13, color: AppTheme.textMuted),
+                              Icon(Icons.email_outlined, size: 13, color: AppTheme.textMuted),
                               const SizedBox(width: 4),
                               Text(
                                 user.userEmail ?? '${user.userId}@sarrera.local',
-                                style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                               ),
                             ],
                           ),
@@ -704,7 +704,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                                       existingUser: user,
                                       groups: groups,
                                     ),
-                                    child: const Padding(
+                                    child: Padding(
                                       padding: EdgeInsets.only(left: 4, right: 2),
                                       child: Tooltip(
                                         message: 'Ver código QR de Google Authenticator',
@@ -739,13 +739,13 @@ class _UsersViewState extends ConsumerState<UsersView> {
                           children: [
                             Row(
                               children: [
-                                const Icon(Icons.token_outlined, size: 14, color: AppTheme.primary),
+                                Icon(Icons.token_outlined, size: 14, color: AppTheme.primary),
                                 const SizedBox(width: 6),
                                 Text(
                                   user.isGroupMember && user.usesGroupQuota
                                       ? 'CONSUMO (POOL GRUPO)'
                                       : 'CONSUMO (CUOTA USUARIO)',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
                                     color: AppTheme.textMuted,
@@ -782,7 +782,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                           const SizedBox(height: 4),
                           Text(
                             'Langfuse: In ${UserModel.formatTokens(promptTokens, includeSuffix: false)} · Out ${UserModel.formatTokens(completionTokens, includeSuffix: false)}',
-                            style: const TextStyle(fontSize: 10, color: AppTheme.textMuted),
+                            style: TextStyle(fontSize: 10, color: AppTheme.textMuted),
                           ),
                         ],
                       ],
@@ -806,7 +806,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                           builder: (_) => _ManageUserKeysDialog(user: user),
                         );
                       },
-                      icon: const Icon(Icons.vpn_key_outlined, size: 16, color: AppTheme.warning),
+                      icon: Icon(Icons.vpn_key_outlined, size: 16, color: AppTheme.warning),
                       label: const Text('Keys'),
                     ),
                     ElevatedButton.icon(
@@ -840,7 +840,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                           await ref.read(usersProvider.notifier).deleteUser(user.userId);
                         }
                       },
-                      icon: const Icon(Icons.delete_outline, size: 18, color: AppTheme.error),
+                      icon: Icon(Icons.delete_outline, size: 18, color: AppTheme.error),
                     ),
                   ],
                 ),
@@ -880,14 +880,14 @@ class _UsersViewState extends ConsumerState<UsersView> {
               child: Center(
                 child: Column(
                   children: [
-                    const Icon(Icons.corporate_fare, size: 56, color: AppTheme.textMuted),
+                    Icon(Icons.corporate_fare, size: 56, color: AppTheme.textMuted),
                     const SizedBox(height: 16),
                     const Text(
                       'No hay Grupos creados todavía',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'Los grupos pueden pertenecer a una Empresa y compartir un Pool Mensual de Tokens entre sus usuarios asignados.',
                       style: TextStyle(color: AppTheme.textSecondary),
                       textAlign: TextAlign.center,
@@ -986,7 +986,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                                     ),
                                     Text(
                                       '(${group.groupId})',
-                                      style: const TextStyle(fontSize: 12, color: AppTheme.textMuted, fontFamily: 'monospace'),
+                                      style: TextStyle(fontSize: 12, color: AppTheme.textMuted, fontFamily: 'monospace'),
                                     ),
                                     _buildBadge(
                                       label: 'EMPRESA: ${group.company.toUpperCase()}',
@@ -1014,7 +1014,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                                 const SizedBox(height: 6),
                                 Text(
                                   'Modelos autorizados: ${group.models.isEmpty ? "Todos" : group.models.join(", ")} · Nodos: ${group.allowedNodes.isEmpty ? "Todos" : group.allowedNodes.join(", ")} · Límites: ${group.rpmLimit ?? 120} RPM / ${((group.tpmLimit ?? 60000) / 1000).round()}k TPM',
-                                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                                 ),
                               ],
                             ),
@@ -1044,7 +1044,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                                     await ref.read(groupsProvider.notifier).deleteGroup(group.groupId);
                                   }
                                 },
-                                icon: const Icon(Icons.delete_outline, size: 18, color: AppTheme.error),
+                                icon: Icon(Icons.delete_outline, size: 18, color: AppTheme.error),
                               ),
                             ],
                           ),
@@ -1065,7 +1065,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
+                                Text(
                                   'POOL MENSUAL DE TOKENS DEL GRUPO (LANGFUSE)',
                                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted),
                                 ),
@@ -1092,11 +1092,11 @@ class _UsersViewState extends ConsumerState<UsersView> {
                       // Assigned Users in this Group
                       Text(
                         'Usuarios asignados al grupo (${groupUsers.length})',
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textSecondary),
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textSecondary),
                       ),
                       const SizedBox(height: 8),
                       if (groupUsers.isEmpty)
-                        const Text(
+                        Text(
                           'No hay usuarios asignados a este grupo todavía. Pulsa "Asignar Usuario" o edita un usuario para asignarlo.',
                           style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                         )
@@ -1116,7 +1116,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(Icons.person_outline, size: 15, color: AppTheme.primaryLight),
+                                  Icon(Icons.person_outline, size: 15, color: AppTheme.primaryLight),
                                   const SizedBox(width: 6),
                                   Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1127,7 +1127,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                                       ),
                                       Text(
                                         '${UserModel.formatTokens(uTok)} · ${u.usesGroupQuota ? "Pool Grupo" : "Cuota Propia (${UserModel.formatTokens(u.tokenQuota)})"}',
-                                        style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                                        style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
                                       ),
                                     ],
                                   ),
@@ -1136,7 +1136,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                                     constraints: const BoxConstraints(),
                                     padding: EdgeInsets.zero,
                                     tooltip: 'Configurar usuario',
-                                    icon: const Icon(Icons.tune, size: 15, color: AppTheme.textSecondary),
+                                    icon: Icon(Icons.tune, size: 15, color: AppTheme.textSecondary),
                                     onPressed: () => _showCreateOrEditUserDialog(
                                       context,
                                       existingUser: u,
@@ -1234,7 +1234,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Cada petición de inferencia registra en Langfuse los Prompt Tokens (entrada) y Completion Tokens (salida) por usuario, grupo y empresa sin utilizar dinero.',
                       style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
                     ),
@@ -1308,13 +1308,13 @@ class _UsersViewState extends ConsumerState<UsersView> {
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'Estado de los pools de tokens compartidos por cada grupo y empresa',
                   style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                 ),
                 const SizedBox(height: 16),
                 if (groups.isEmpty)
-                  const Text('No hay grupos registrados.', style: TextStyle(color: AppTheme.textMuted))
+                  Text('No hay grupos registrados.', style: TextStyle(color: AppTheme.textMuted))
                 else
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -1345,7 +1345,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                             DataCell(Text('${g.groupAlias} (${g.groupId})')),
                             DataCell(Text('${memberList.length} usuarios')),
                             DataCell(Text(UserModel.formatTokens(usedTok),
-                                style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryLight))),
+                                style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryLight))),
                             DataCell(Text(UserModel.formatTokens(g.tokenQuota))),
                             DataCell(
                               _buildBadge(
@@ -1376,13 +1376,13 @@ class _UsersViewState extends ConsumerState<UsersView> {
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'Auditoría individual extraída de Langfuse que controla cuántos tokens consume cada usuario y contra qué cuota computa',
                   style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                 ),
                 const SizedBox(height: 16),
                 if (users.isEmpty)
-                  const Text('No hay usuarios registrados.', style: TextStyle(color: AppTheme.textMuted))
+                  Text('No hay usuarios registrados.', style: TextStyle(color: AppTheme.textMuted))
                 else
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -1410,7 +1410,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Text(u.userAlias ?? u.userId, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                Text(u.userEmail ?? u.userId, style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+                                Text(u.userEmail ?? u.userId, style: TextStyle(fontSize: 11, color: AppTheme.textMuted)),
                               ],
                             )),
                             DataCell(Text(u.company)),
@@ -1424,7 +1424,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                             DataCell(Text(UserModel.formatTokens(cTok, includeSuffix: false))),
                             DataCell(Text(
                               UserModel.formatTokens(tTok),
-                              style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryLight),
+                              style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryLight),
                             )),
                             DataCell(Text(UserModel.formatTokens(u.tokenQuota))),
                             DataCell(
@@ -1480,10 +1480,10 @@ class _UsersViewState extends ConsumerState<UsersView> {
                   color: AppTheme.warning.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.dns_outlined, color: AppTheme.warning, size: 26),
+                child: Icon(Icons.dns_outlined, color: AppTheme.warning, size: 26),
               ),
               const SizedBox(width: 16),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1530,14 +1530,14 @@ class _UsersViewState extends ConsumerState<UsersView> {
                   child: Center(
                     child: Column(
                       children: [
-                        const Icon(Icons.account_tree_outlined, size: 56, color: AppTheme.textMuted),
+                        Icon(Icons.account_tree_outlined, size: 56, color: AppTheme.textMuted),
                         const SizedBox(height: 16),
                         const Text(
                           'No hay servidores AD / LDAP configurados',
                           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 8),
-                        const Text(
+                        Text(
                           'Añade tantos servidores Active Directory u OpenLDAP como necesites para autenticar usuarios corporativos y asignar cuotas de tokens por grupo o usuario.',
                           style: TextStyle(color: AppTheme.textSecondary),
                           textAlign: TextAlign.center,
@@ -1619,7 +1619,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                                   const SizedBox(height: 6),
                                   Text(
                                     'Servidor: $host:$port · Base DN: $baseDn · Cuota base: ${UserModel.formatTokens(defUserTokens)}/usuario · ${UserModel.formatTokens(defGroupTokens)}/grupo',
-                                    style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                    style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                                   ),
                                 ],
                               ),
@@ -1657,7 +1657,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                                       ),
                                     );
                                   },
-                                  icon: const Icon(Icons.sync, size: 16, color: AppTheme.secondary),
+                                  icon: Icon(Icons.sync, size: 16, color: AppTheme.secondary),
                                   label: const Text('Sincronizar Cuotas'),
                                 ),
                                 ElevatedButton.icon(
@@ -1685,14 +1685,14 @@ class _UsersViewState extends ConsumerState<UsersView> {
                                       await ref.read(ldapProvidersProvider.notifier).deleteProvider(id);
                                     }
                                   },
-                                  icon: const Icon(Icons.delete_outline, size: 18, color: AppTheme.error),
+                                  icon: Icon(Icons.delete_outline, size: 18, color: AppTheme.error),
                                 ),
                               ],
                             ),
                           ],
                         ),
                         const SizedBox(height: 16),
-                        const Divider(color: AppTheme.surfaceBorder),
+                        Divider(color: AppTheme.surfaceBorder),
                         const SizedBox(height: 12),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1718,7 +1718,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                         ),
                         const SizedBox(height: 8),
                         if (mappings.isEmpty)
-                          const Text(
+                          Text(
                             'Sin reglas específicas adicionales: se aplicará la cuota por defecto del servidor AD/LDAP.',
                             style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                           )
@@ -1756,7 +1756,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                                         ),
                                         Text(
                                           'Cuota: ${UserModel.formatTokens(tok)}${grp.isNotEmpty ? " · Grupo: $grp" : ""}',
-                                          style: const TextStyle(fontSize: 11, color: AppTheme.accent),
+                                          style: TextStyle(fontSize: 11, color: AppTheme.accent),
                                         ),
                                       ],
                                     ),
@@ -1800,7 +1800,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
                   Flexible(
                     child: Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                         color: AppTheme.textMuted,
@@ -1822,7 +1822,7 @@ class _UsersViewState extends ConsumerState<UsersView> {
               const SizedBox(height: 12),
               Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
               const SizedBox(height: 4),
-              Text(subtitle, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+              Text(subtitle, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
             ],
           ),
         ),
@@ -1868,9 +1868,9 @@ class _UsersViewState extends ConsumerState<UsersView> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.error_outline, color: AppTheme.error),
+          Icon(Icons.error_outline, color: AppTheme.error),
           const SizedBox(width: 12),
-          Expanded(child: Text(message, style: const TextStyle(color: AppTheme.error))),
+          Expanded(child: Text(message, style: TextStyle(color: AppTheme.error))),
         ],
       ),
     );
@@ -2134,7 +2134,7 @@ class _ConfigureUserDialogState extends ConsumerState<_ConfigureUserDialog> {
       backgroundColor: AppTheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppTheme.surfaceBorder),
+        side: BorderSide(color: AppTheme.surfaceBorder),
       ),
       child: Container(
         width: 780,
@@ -2158,7 +2158,7 @@ class _ConfigureUserDialogState extends ConsumerState<_ConfigureUserDialog> {
                       style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 2),
-                    const Text(
+                    Text(
                       'Configura Empresa, Grupo, Rol, Cuota de Tokens, Portales RBAC (SSO), Acceso User/Pass y Switch MFA',
                       style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                     ),
@@ -2325,7 +2325,7 @@ class _ConfigureUserDialogState extends ConsumerState<_ConfigureUserDialog> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Row(
+                                Row(
                                   children: [
                                     Icon(Icons.verified_user_outlined, size: 18, color: AppTheme.success),
                                     SizedBox(width: 8),
@@ -2358,7 +2358,7 @@ class _ConfigureUserDialogState extends ConsumerState<_ConfigureUserDialog> {
                                 ),
                               ],
                             ),
-                            const Text(
+                            Text(
                               'Marca uno a uno a qué portales autenticados puede acceder este usuario mediante Single Sign-On (Caddy forward_auth bloqueará el resto con 403 RBAC).',
                               style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                             ),
@@ -2459,7 +2459,7 @@ class _ConfigureUserDialogState extends ConsumerState<_ConfigureUserDialog> {
                                     _allowPasswordLogin
                                         ? 'El usuario puede entrar con usuario y contraseña o con su API Key.'
                                         : 'Login por contraseña desactivado. Solo acceso directo con API Key.',
-                                    style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                                    style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                                   ),
                                   const SizedBox(height: 12),
                                   TextField(
@@ -2570,14 +2570,14 @@ class _ConfigureUserDialogState extends ConsumerState<_ConfigureUserDialog> {
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
-                                              const Text(
+                                              Text(
                                                 'Secreto TOTP (Base32):',
                                                 style: TextStyle(fontSize: 10, color: AppTheme.textMuted),
                                               ),
                                               const SizedBox(height: 2),
                                               SelectableText(
                                                 _mfaSecret,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontFamily: 'monospace',
                                                   fontSize: 11,
                                                   color: AppTheme.accent,
@@ -2621,7 +2621,7 @@ class _ConfigureUserDialogState extends ConsumerState<_ConfigureUserDialog> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Row(
+                            Row(
                               children: [
                                 Icon(Icons.token_outlined, size: 18, color: AppTheme.primary),
                                 SizedBox(width: 8),
@@ -2644,13 +2644,13 @@ class _ConfigureUserDialogState extends ConsumerState<_ConfigureUserDialog> {
                                   _useGroupQuota
                                       ? 'El usuario comparte la cuota de tokens asignada a su grupo.'
                                       : 'El usuario tiene un límite individual propio de tokens.',
-                                  style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                                  style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                                 ),
                                 value: _useGroupQuota,
                                 activeThumbColor: AppTheme.secondary,
                                 onChanged: (v) => setState(() => _useGroupQuota = v),
                               ),
-                              const Divider(color: AppTheme.surfaceBorder),
+                              Divider(color: AppTheme.surfaceBorder),
                             ],
                             Row(
                               children: [
@@ -2738,7 +2738,7 @@ class _ConfigureUserDialogState extends ConsumerState<_ConfigureUserDialog> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    const Row(
+                                    Row(
                                       children: [
                                         Icon(Icons.computer_rounded, size: 18, color: AppTheme.secondary),
                                         SizedBox(width: 8),
@@ -2757,12 +2757,12 @@ class _ConfigureUserDialogState extends ConsumerState<_ConfigureUserDialog> {
                                     ),
                                   ],
                                 ),
-                                const Text(
+                                Text(
                                   'Selecciona qué Modelos y qué Máquinas del clúster puede usar este usuario (vacío = todos los de su Tier/Grupo).',
                                   style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                                 ),
                                 const SizedBox(height: 10),
-                                const Text('Modelos LiteLLM:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primary)),
+                                Text('Modelos LiteLLM:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primary)),
                                 const SizedBox(height: 6),
                                 Wrap(
                                   spacing: 6,
@@ -2785,7 +2785,7 @@ class _ConfigureUserDialogState extends ConsumerState<_ConfigureUserDialog> {
                                   ],
                                 ),
                                 const SizedBox(height: 10),
-                                const Text('Nodos / Hosts Físicos:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.secondary)),
+                                Text('Nodos / Hosts Físicos:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.secondary)),
                                 const SizedBox(height: 6),
                                 Wrap(
                                   spacing: 6,
@@ -2820,7 +2820,7 @@ class _ConfigureUserDialogState extends ConsumerState<_ConfigureUserDialog> {
 
             if (_error != null) ...[
               const SizedBox(height: 10),
-              Text(_error!, style: const TextStyle(color: AppTheme.error, fontSize: 12)),
+              Text(_error!, style: TextStyle(color: AppTheme.error, fontSize: 12)),
             ],
             const SizedBox(height: 16),
             // Fixed Footer Buttons
@@ -2927,7 +2927,7 @@ class _ManageUserKeysDialogState extends ConsumerState<_ManageUserKeysDialog> {
       backgroundColor: AppTheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppTheme.surfaceBorder),
+        side: BorderSide(color: AppTheme.surfaceBorder),
       ),
       child: SelectionArea(
         child: Container(
@@ -2951,7 +2951,7 @@ class _ManageUserKeysDialogState extends ConsumerState<_ManageUserKeysDialog> {
                       ),
                       Text(
                         'Empresa: ${widget.user.company} · Grupo/Tier: ${widget.user.assignedGroupId ?? widget.user.primaryTier}',
-                        style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                        style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                       ),
                     ],
                   ),
@@ -3049,7 +3049,7 @@ class _ManageUserKeysDialogState extends ConsumerState<_ManageUserKeysDialog> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
+                      Row(
                         children: [
                           Icon(Icons.check_circle, color: AppTheme.success, size: 18),
                           SizedBox(width: 8),
@@ -3098,7 +3098,7 @@ class _ManageUserKeysDialogState extends ConsumerState<_ManageUserKeysDialog> {
               if (_loadingKeys)
                 const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
               else if (_keys.isEmpty)
-                const Text(
+                Text(
                   'Este usuario aún no tiene API Keys activas.',
                   style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                 )
@@ -3125,14 +3125,14 @@ class _ManageUserKeysDialogState extends ConsumerState<_ManageUserKeysDialog> {
                             Text(alias, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                             Text(
                               'Consumo: ${UserModel.formatTokens(usedTok)} · ID: ${tokenId.length > 12 ? "${tokenId.substring(0, 12)}..." : tokenId}',
-                              style: const TextStyle(fontSize: 11, color: AppTheme.textMuted, fontFamily: 'monospace'),
+                              style: TextStyle(fontSize: 11, color: AppTheme.textMuted, fontFamily: 'monospace'),
                             ),
                           ],
                         ),
                         if (tokenId.isNotEmpty)
                           IconButton(
                             tooltip: 'Revocar Key',
-                            icon: const Icon(Icons.delete_outline, size: 18, color: AppTheme.error),
+                            icon: Icon(Icons.delete_outline, size: 18, color: AppTheme.error),
                             onPressed: () async {
                               await ref.read(userRepositoryProvider).deleteKey(tokenId);
                               await _loadKeys();
@@ -3271,7 +3271,7 @@ class _ConfigureGroupDialogState extends ConsumerState<_ConfigureGroupDialog> {
       backgroundColor: AppTheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppTheme.surfaceBorder),
+        side: BorderSide(color: AppTheme.surfaceBorder),
       ),
       child: Container(
         width: 660,
@@ -3287,7 +3287,7 @@ class _ConfigureGroupDialogState extends ConsumerState<_ConfigureGroupDialog> {
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                 'Asigna el grupo a una Empresa, define su Pool Mensual de Tokens y selecciona uno a uno qué Portales RBAC, Modelos y Nodos/Hosts puede utilizar.',
                 style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
               ),
@@ -3386,7 +3386,7 @@ class _ConfigureGroupDialogState extends ConsumerState<_ConfigureGroupDialog> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Row(
+                        Row(
                           children: [
                             Icon(Icons.verified_user_outlined, size: 18, color: AppTheme.success),
                             SizedBox(width: 8),
@@ -3410,7 +3410,7 @@ class _ConfigureGroupDialogState extends ConsumerState<_ConfigureGroupDialog> {
                         ),
                       ],
                     ),
-                    const Text(
+                    Text(
                       'Marca uno a uno qué portales web pueden abrir los usuarios de este grupo mediante Single Sign-On.',
                       style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                     ),
@@ -3467,7 +3467,7 @@ class _ConfigureGroupDialogState extends ConsumerState<_ConfigureGroupDialog> {
                         ),
                       ],
                     ),
-                    const Text('Modelos LiteLLM:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primary)),
+                    Text('Modelos LiteLLM:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primary)),
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 6,
@@ -3490,7 +3490,7 @@ class _ConfigureGroupDialogState extends ConsumerState<_ConfigureGroupDialog> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    const Text('Nodos / Hosts Físicos:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.secondary)),
+                    Text('Nodos / Hosts Físicos:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.secondary)),
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 6,
@@ -3772,7 +3772,7 @@ class _EditLdapProviderDialogState extends ConsumerState<_EditLdapProviderDialog
     if (ok) {
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Directorio AD/LDAP guardado y cuotas de tokens sincronizadas'),
           backgroundColor: AppTheme.success,
         ),
@@ -3786,7 +3786,7 @@ class _EditLdapProviderDialogState extends ConsumerState<_EditLdapProviderDialog
       backgroundColor: AppTheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppTheme.surfaceBorder),
+        side: BorderSide(color: AppTheme.surfaceBorder),
       ),
       child: Container(
         width: 720,
@@ -3809,7 +3809,7 @@ class _EditLdapProviderDialogState extends ConsumerState<_EditLdapProviderDialog
                             : 'Conectar Nuevo Directorio AD / LDAP',
                         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                       ),
-                      const Text(
+                      Text(
                         'Configura la conexión LDAPv3 y asigna cuotas de tokens por grupo o usuario de AD/LDAP',
                         style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                       ),
@@ -4021,7 +4021,7 @@ class _EditLdapProviderDialogState extends ConsumerState<_EditLdapProviderDialog
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Añade grupos de Active Directory/LDAP (ej. CN=AI-Backend,OU=Groups) o usuarios para crearlos/sincronizarlos con su cuota de tokens.',
                       style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
                     ),
@@ -4097,7 +4097,7 @@ class _EditLdapProviderDialogState extends ConsumerState<_EditLdapProviderDialog
                               IconButton(
                                 constraints: const BoxConstraints(),
                                 padding: EdgeInsets.zero,
-                                icon: const Icon(Icons.close, size: 16, color: AppTheme.error),
+                                icon: Icon(Icons.close, size: 16, color: AppTheme.error),
                                 onPressed: () => setState(() => _mappings.removeAt(idx)),
                               ),
                             ],

@@ -12,6 +12,7 @@
   * [LiteLLM Gateway](configuration/litellm.md)
   * [Caddy TLS Proxy](configuration/caddy.md)
   * [Environment Variables](configuration/environment-variables.md)
+  * [Portal Themes & Languages](configuration/portal-preferences.md)
 
 * **Governance & RBAC**
   * [Groups & Tenancy Models](governance-rbac/groups-and-tenancy.md)
