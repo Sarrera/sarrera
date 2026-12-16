@@ -1504,6 +1504,7 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
             return self._proxy_v1_agent_chat(body, auth_header, ident, gr)
 
         # Step 2: Sarrera Smart Model Router (Classification / Load-Balance / Override)
+        session_id = (self.headers.get("X-Sarrera-Session-Id") or body.get("session_id") or "").strip()
         with QOS_COND:
             active_snapshot = list(ACTIVE_REQUESTS.values())
         route_res = smart_router.route_inference_request(
@@ -1521,6 +1522,7 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
             litellm_host=LITELLM_HOST,
             litellm_key=LITELLM_KEY,
             record_stats=True,
+            session_id=session_id,
         )
         original_model_name = route_res.get("original_model") or model_name
         model_name = route_res["selected_model"]
@@ -1846,7 +1848,7 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
 
         if path == "/health" or path == "":
-            self._send_json(200, {"status": "ok", "service": "sarrera-prometheus-discovery", "version": "1.13.0"})
+            self._send_json(200, {"status": "ok", "service": "sarrera-prometheus-discovery", "version": "1.14.0"})
             return
 
         if path.startswith("/v1/"):
@@ -2165,6 +2167,7 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
                 override_mode=body.get("override_mode"),
                 override_strategy=body.get("override_strategy"),
                 force_llm_classifier=force_llm,
+                session_id=str(body.get("session_id") or "").strip(),
             )
             self._send_json(200, res)
             return

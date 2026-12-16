@@ -426,6 +426,184 @@ class AgentSubstrateTests(unittest.TestCase):
         self.assertEqual(forked["status"], "completed")
         self.assertIn("100", forked["output"])
 
+    # 14. Append-only Event Log (`run_events`) & GET /runs/<id>/events
+    def test_append_only_run_events_and_endpoint(self):
+        run = engine.start_run("sarrera-analyst", "Calcula 9 + 1", actor="alice", user_groups=["admin"], dry_run=True)
+        events = run["events"]
+        self.assertGreaterEqual(len(events), 3)
+        seqs = [e["seq"] for e in events]
+        self.assertEqual(seqs, list(range(len(events))))
+        kinds = [e["kind"] for e in events]
+        self.assertEqual(kinds[0], "run_started")
+        self.assertIn("tool_executed", kinds)
+        self.assertEqual(kinds[-1], "run_completed")
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), agents_app.AgentsHandler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{srv.server_port}/runs/{run['id']}/events", timeout=5) as r:
+                body = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(body["run_id"], run["id"])
+                self.assertEqual(len(body["events"]), len(events))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    # 15. Deterministic Sliding-Window Context Compaction
+    def test_context_window_sliding_compaction(self):
+        msgs = [{"role": "system", "content": "Sys prompt"}, {"role": "user", "content": "Goal"}]
+        for i in range(10):
+            msgs.append({"role": "assistant", "content": f"Step {i}: " + ("x" * 300)})
+            msgs.append({"role": "tool", "name": "sql_query_readonly", "content": "row " * 80})
+        compacted, saved = engine.compact_messages(msgs, max_chars=2500, keep_recent=4)
+        self.assertGreater(saved, 0)
+        self.assertLess(len(compacted), len(msgs))
+        self.assertIn("Context Compaction", compacted[2]["content"])
+
+        engine.update_policy({"context_compaction_chars": 2000}, actor="test")
+        # Create a 6-turn synthetic run via fake LLM loop to trigger automatic compaction
+        responses = []
+        for idx in range(5):
+            responses.append({
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [{
+                            "id": f"c_{idx}",
+                            "type": "function",
+                            "function": {"name": "calculator", "arguments": json.dumps({"expression": f"{idx} + 1"})},
+                        }],
+                    }
+                }],
+                "usage": {"total_tokens": 50},
+            })
+        responses.append({"choices": [{"message": {"role": "assistant", "content": "Done after compaction."}}], "usage": {"total_tokens": 20}})
+
+        # Large prompt pads context past 2000 chars once intermediate turns accumulate
+        long_prompt = "Analiza presupuesto " + ("detalle " * 180)
+        with patch("urllib.request.urlopen", side_effect=lambda req, timeout=60.0: _MockHTTPResponse(responses.pop(0))):
+            run = engine.start_run("sarrera-analyst", long_prompt, actor="bob", user_groups=["admin"], dry_run=False)
+        self.assertEqual(run["status"], "completed")
+        self.assertGreaterEqual(run["compaction_count"], 1)
+        self.assertGreater(run["bytes_compacted"], 0)
+        self.assertTrue(any(e["kind"] == "context_compacted" for e in run["events"]))
+
+    # 16. Data-by-Reference Tool Result Offloading & Sandbox `DATA` Chaining
+    def test_data_by_reference_blob_offloading_and_sandbox_chaining(self):
+        engine.update_policy({"max_inline_result_bytes": 250}, actor="test")
+        # Upload oversized dataset query (>250 bytes)
+        rows_csv = "service,latency\n" + "\n".join(f"svc_{i},{100 + i}" for i in range(25))
+        ds = engine.import_dataset("Big Metrics", rows_csv)
+
+        responses = [
+            {
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [{
+                            "id": "call_sql",
+                            "type": "function",
+                            "function": {
+                                "name": "sql_query_readonly",
+                                "arguments": json.dumps({"sql": f'SELECT service, latency FROM "{ds["table_name"]}"'}),
+                            },
+                        }],
+                    }
+                }],
+                "usage": {"total_tokens": 80},
+            },
+            {
+                "choices": [{"message": {"role": "assistant", "content": "SQL offloaded."}}],
+                "usage": {"total_tokens": 20},
+            },
+        ]
+        with patch("urllib.request.urlopen", side_effect=lambda req, timeout=60.0: _MockHTTPResponse(responses.pop(0))):
+            run = engine.start_run("sarrera-coder", "Analiza metricas", actor="alice", user_groups=["admin"], dry_run=False)
+
+        self.assertEqual(run["status"], "completed")
+        self.assertEqual(len(run["blobs"]), 1)
+        blob = run["blobs"][0]
+        self.assertTrue(blob["handle"].startswith("handle://blob_"))
+        self.assertTrue(any(e["kind"] == "blob_offloaded" for e in run["events"]))
+
+        # Inspect slice via blob_inspect
+        inspected = engine._run_tool_impl("blob_inspect", {"handle": blob["handle"], "offset": 0, "limit": 120}, actor="alice", run_id=run["id"])
+        self.assertTrue(inspected["ok"])
+        self.assertTrue(inspected["has_more"])
+
+        # Chain into isolated python sandbox via input_handles (DATA[blob_id])
+        sbx = engine._run_tool_impl(
+            "code_sandbox_eval",
+            {
+                "input_handles": [blob["handle"]],
+                "code": f"rows = DATA['{blob['id']}']['rows']\nprint('count:', len(rows), 'first_lat:', rows[0][1])",
+            },
+            actor="alice",
+            run_id=run["id"],
+        )
+        self.assertTrue(sbx["ok"], sbx)
+        self.assertIn("count: 25", sbx["stdout"])
+        self.assertIn("first_lat: 100", sbx["stdout"])
+
+    # 17. Hierarchical Subagent Delegation & Strict Sub-Budgets
+    def test_hierarchical_subagent_delegation_and_sub_budgets(self):
+        agents = {a["slug"] for a in engine.list_agents()}
+        self.assertIn("sarrera-supervisor", agents)
+
+        parent = engine.start_run(
+            "sarrera-supervisor",
+            "Orquestar y delegar análisis SQL de SLA al analista",
+            actor="lead@corp.es",
+            user_groups=["admin"],
+            dry_run=True,
+        )
+        self.assertEqual(parent["status"], "completed")
+        self.assertEqual(parent["journal"][0]["tool_name"], "delegate_subagent")
+        child_res = parent["journal"][0]["result"]
+        self.assertTrue(child_res["ok"])
+        self.assertEqual(child_res["target_agent"], "sarrera-analyst")
+        child_run = engine.get_run(child_res["child_run_id"])
+        self.assertEqual(child_run["parent_run_id"], parent["id"])
+        self.assertTrue(any(e["kind"] == "subagent_delegated" for e in parent["events"]))
+
+        # Self-delegation must be rejected cleanly
+        bad_self = engine._run_tool_impl(
+            "delegate_subagent",
+            {"target_agent": "sarrera-supervisor", "prompt": "Recurse"},
+            actor="lead@corp.es",
+            run_id=parent["id"],
+        )
+        self.assertFalse(bad_self["ok"])
+        self.assertIn("Self-delegation", bad_self["error"])
+
+    # 18. USD Spend Ceiling & Egress Domain Allowlist
+    def test_spend_ceiling_and_egress_allowlist(self):
+        engine.update_policy({"cost_per_1k_tokens_usd": 0.5, "egress_allowed_domains": ["mcp.corp.example"]}, actor="secops")
+        tight = engine.upsert_agent({
+            "name": "Tight Spend",
+            "slug": "tight-spend",
+            "allowed_tools": ["calculator"],
+            "max_steps": 10,
+            "max_cost_usd": 0.02,
+            "approval_threshold": "never",
+        })
+        run = engine.start_run(tight["slug"], "Calcula 10 + 5", actor="alice", user_groups=["admin"], dry_run=True)
+        self.assertEqual(run["status"], "budget_exceeded")
+        self.assertGreaterEqual(run["estimated_cost_usd"], 0.02)
+        self.assertTrue(any(e["kind"] == "budget_ceiling_reached" for e in run["events"]))
+
+        # Allowed egress domain passes
+        self.assertEqual(
+            engine.validate_connector_url("https://api.mcp.corp.example/rpc", check_egress_allowlist=True),
+            "https://api.mcp.corp.example/rpc",
+        )
+        # Unlisted domain blocked
+        with self.assertRaises(engine.SubstrateError) as ctx:
+            engine.validate_connector_url("https://evil.attacker.example/hook", check_egress_allowlist=True)
+        self.assertEqual(ctx.exception.status, 403)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -108,7 +108,7 @@ class AgentsHandler(BaseHTTPRequestHandler):
                 return self._send_json(200, {
                     "status": "ok",
                     "service": "sarrera-agents",
-                    "version": "1.13.0",
+                    "version": engine.VERSION,
                     "zero_bypass": True,
                     "stats": st["stats"],
                 })
@@ -140,6 +140,22 @@ class AgentsHandler(BaseHTTPRequestHandler):
                     if not run:
                         return self._send_json(404, {"error": f"Run '{run_id}' not found"})
                     return self._stream_run_sse(run)
+
+            if path.startswith("/runs/") and path.endswith("/events"):
+                parts = path.split("/")
+                if len(parts) == 4:
+                    run_id = parts[2]
+                    run = engine.get_run(run_id)
+                    if not run:
+                        return self._send_json(404, {"error": f"Run '{run_id}' not found"})
+                    return self._send_json(200, {"run_id": run_id, "events": engine.list_run_events(run_id)})
+
+            if path.startswith("/blobs/"):
+                bid = path.split("/", 2)[2]
+                blob = engine.get_tool_blob(bid)
+                if not blob:
+                    return self._send_json(404, {"error": f"Blob '{bid}' not found"})
+                return self._send_json(200, {"blob": blob})
 
             if path.startswith("/runs/"):
                 run_id = path.split("/", 2)[2]
@@ -435,6 +451,9 @@ class AgentsHandler(BaseHTTPRequestHandler):
                         "status": run["status"],
                         "step_count": run["step_count"],
                         "tool_call_count": run["tool_call_count"],
+                        "estimated_cost_usd": run.get("estimated_cost_usd", 0.0),
+                        "compaction_count": run.get("compaction_count", 0),
+                        "parent_run_id": run.get("parent_run_id", ""),
                         "approvals": run["approvals"],
                     },
                 })
@@ -445,6 +464,9 @@ class AgentsHandler(BaseHTTPRequestHandler):
 
     def _stream_run_sse(self, run: Dict[str, Any]) -> None:
         chunks = []
+        for rev in run.get("events") or []:
+            evt = json.dumps({"type": "run_event", "event": rev}, ensure_ascii=False)
+            chunks.append(f"event: run_event\ndata: {evt}\n\n")
         for entry in run.get("journal") or []:
             evt = json.dumps({"type": "effect", "effect": entry}, ensure_ascii=False)
             chunks.append(f"event: effect\ndata: {evt}\n\n")
@@ -509,6 +531,9 @@ class AgentsHandler(BaseHTTPRequestHandler):
                     "status": run["status"],
                     "step_count": run["step_count"],
                     "tool_call_count": run["tool_call_count"],
+                    "estimated_cost_usd": run.get("estimated_cost_usd", 0.0),
+                    "compaction_count": run.get("compaction_count", 0),
+                    "parent_run_id": run.get("parent_run_id", ""),
                 }
             },
         )

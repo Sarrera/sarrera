@@ -62,10 +62,12 @@ Instead of duplicating identity (Keycloak), object storage (SeaweedFS), or deplo
 | `memory_search` | `safe` | Searches stored long-term facts for the current `actor` subject. |
 | `artifact_read` | `safe` | Reads current version and metadata of a collaborative artifact. |
 | `sql_query_readonly` | `safe` | Executes read-only `SELECT` / `WITH` SQL queries on governed analytics datasets (`PRAGMA query_only = ON`). |
+| `blob_inspect` | `safe` | *(v1.14.0+)* Inspects offloaded large tool results by `handle://blob_...` in bounded slices (data-by-reference). |
 | `memory_save` | `moderate` | Stores a durable fact in the user's long-term governed memory. |
 | `artifact_write` | `moderate` | Creates or updates a versioned artifact using optimistic concurrency (`expected_version`). |
-| `code_sandbox_eval` | `moderate` | Runs AST-validated Python analysis inside an isolated `python -I` subprocess with `resource.setrlimit`. |
-| `mcp_http_call` | `moderate` *(or connector risk)* | Invokes an SSRF-validated MCP/HTTP connector endpoint (`JSON-RPC 2.0`). |
+| `code_sandbox_eval` | `moderate` | Runs AST-validated Python analysis inside an isolated `python -I` subprocess with `resource.setrlimit` and optional `input_handles` (`DATA`). |
+| `delegate_subagent` | `moderate` | *(v1.14.0+)* Delegates a bounded subtask from `sarrera-supervisor` to a specialist agent under strict sub-budgets. |
+| `mcp_http_call` | `moderate` *(or connector risk)* | Invokes an SSRF-validated (and optional `egress_allowed_domains` restricted) MCP/HTTP connector endpoint (`JSON-RPC 2.0`) with gateway-injected credentials. |
 | `change_ticket_exec` | `destructive` | Governed operational change tool requiring Human-in-the-Loop approval when `risk >= threshold`. |
 
 ---
@@ -330,6 +332,30 @@ curl -sk https://sarrera.local/admin/agents/runs/run_REPLACE_ME/fork \
 
 ---
 
+## 3.9 Durable Substrate Upgrades & Public Benchmark Alignment (`v1.14.0`)
+
+> [!NOTE] **Available since v1.14.0.**
+
+Sarrera `v1.14.0` incorporates key durable runtime primitives documented in public agent substrate architectures (`agent-substrate.com/docs`) and KV-cache-aware inference routing (`llm-d`), delivered with zero external broker dependencies:
+
+1. **Append-Only Event Log (`GET /runs/<id>/events`)**: Every state transition (`run_started`, `context_compacted`, `tool_executed`, `blob_offloaded`, `subagent_delegated`, `approval_paused`, `approval_decided`, `budget_ceiling_reached`, `run_completed`) is appended with monotonic sequence numbers in `run_events`.
+2. **Sliding-Window Context Compaction**: Intermediate multi-turn histories exceeding `context_compaction_chars` are deterministically summarized while preserving the system prompt, initial request, and recent turns.
+3. **Data-by-Reference Tool Chaining (`tool_blobs`, `blob_inspect`, `code_sandbox_eval`)**: Tool outputs exceeding `max_inline_result_bytes` offload to `tool_blobs` and pass lightweight `handle://blob_...` pointers into the LLM prompt and directly into the sandboxed `DATA` dictionary.
+4. **Hierarchical Supervisor Orchestration (`sarrera-supervisor`, `delegate_subagent`)**: Enables parent-to-child delegation with enforced `depth <= 2`, anti-self-delegation, and strict remaining sub-budgets (`max_steps`, `max_tokens`, `max_cost_usd`).
+5. **USD Spend Ceilings & Egress Domain Allowlist**: Halts runaway loops cleanly at `max_cost_usd` and restricts outbound `mcp_http_call` traffic to `egress_allowed_domains` when configured.
+6. **KV-Cache Sticky Session Routing (`X-Sarrera-Session-Id`)**: `Smart Model Router` preserves model/node affinity across multi-turn agent sessions within `kv_sticky_ttl_sec`, emitting `X-Sarrera-Router-KV-Sticky: hit|miss`.
+
+| Architectural Dimension | External Cluster Substrate (`agent-substrate.com/docs` / K8s) | Sarrera Sovereign Substrate (`v1.14.0`) |
+| :--- | :--- | :--- |
+| **Control Plane & Storage** | External PostgreSQL + Redis + Qdrant + SeaweedFS | Embedded zero-dependency SQLite WAL (`sarrera_agents.db`) + MinIO S3 archival |
+| **IAM & Zero-Bypass Perimeter** | External OIDC / Gateway integration | Native `ai-auth` (MFA, LDAP/AD, RBAC) + Caddy `forward_auth` + 23-rule DLP |
+| **Code Isolation** | Ephemeral containers / microVMs (`SYS_ADMIN` / Firecracker) | Strict non-root `USER sarrera` + AST allowlist + isolated `python -I` (`env={}`, `setrlimit`) |
+| **Multi-Turn Context & Tool Payloads** | Sliding-window compaction + data-by-reference handles | `compact_messages` + `tool_blobs` (`handle://blob_...`) + sandbox `DATA` injection |
+| **Subagent Governance & Routing** | Orchestrator sub-budgets + `llm-d` KV-cache routing | `delegate_subagent` sub-budgets + USD spend caps + `X-Sarrera-Session-Id` sticky routing |
+| **EU Regulatory Readiness** | Custom assembly required | Built-in GDPR Art. 17 erasure, SHA-256 SIEM `CEF:0`, NIS2/DORA/ENS/CRA SBOM |
+
+---
+
 ## 4. API Endpoint Reference (`/admin/agents/*` or `https://agents.<domain>/*`)
 
 | Method | Path | Purpose |
@@ -339,7 +365,8 @@ curl -sk https://sarrera.local/admin/agents/runs/run_REPLACE_ME/fork \
 | `GET`/`POST` | `/agents`, `/agents/delete` | List, create/update, or delete governed agents. |
 | `GET` | `/tools` | List built-in `TOOL_CATALOG` with `ToolRisk` tiers and JSON schemas. |
 | `GET`/`POST` | `/connectors`, `/connectors/delete` | Manage SSRF-validated MCP/HTTP connectors. |
-| `GET`/`POST` | `/runs`, `/runs/<id>`, `/runs/<id>/stream`, `/runs/<id>/fork`, `/runs/<id>/cancel` | Start runs, inspect Effect Journal, stream SSE events, branch threads, or cancel runs. |
+| `GET`/`POST` | `/runs`, `/runs/<id>`, `/runs/<id>/events`, `/runs/<id>/stream`, `/runs/<id>/fork`, `/runs/<id>/cancel` | Start runs, inspect Effect Journal & append-only `run_events`, stream SSE events, branch threads, or cancel runs. |
+| `GET` | `/blobs/<id>` | Inspect metadata and payload for an offloaded data-by-reference `tool_blobs` record. |
 | `GET`/`POST` | `/approvals`, `/approvals/<id>/decide` | Inspect HITL inbox and approve/reject suspended executions. |
 | `GET`/`POST` | `/artifacts`, `/artifacts/<id>` | Manage collaborative versioned artifacts (`409` on stale `expected_version`). |
 | `GET`/`POST` | `/documents`, `/documents/upload`, `/documents/search`, `/documents/<id>/outline`, `/documents/delete` | Index Markdown or binary docs (PDF/DOCX/XLSX/PPTX/ODT/HTML/CSV) with MinIO S3 archival & hybrid RRF search. |

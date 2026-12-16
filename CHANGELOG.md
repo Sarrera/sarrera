@@ -4,6 +4,19 @@ This document mirrors the official [Sarrera Documentation Changelog](docs/operat
 
 ---
 
+## [v1.14.0] — 2026-12-17
+
+### 🚀 Enhancements & New Features (MINOR)
+* **Agent Substrate Durable Runtime & KV-Cache Sticky Routing (`v1.14.0`)** — [docs](docs/governance-rbac/agent-substrate.md) · [SPEC-004](spec/SPEC-agent-substrate.md):
+  * **Append-Only Event Log (`run_events`, `GET /runs/<id>/events`)**: Records sequential per-run lifecycle events (`run_started`, `context_compacted`, `tool_executed`, `blob_offloaded`, `subagent_delegated`, `approval_paused`, `approval_decided`, `budget_ceiling_reached`, `run_completed`) in SQLite WAL and SSE streams.
+  * **Deterministic Sliding-Window Context Compaction (`compact_messages`)**: Automatically summarizes intermediate turns exceeding `context_compaction_chars` while preserving the system prompt, initial request, and recent turns.
+  * **Data-by-Reference Tool Chaining (`tool_blobs`, `blob_inspect`, `GET /blobs/<id>`, `sandbox_runner.py`)**: Oversized tool outputs (`> max_inline_result_bytes`) offload out-of-band with lightweight `handle://blob_...` references and can be injected directly as `DATA` into the isolated `python -I` sandbox (`code_sandbox_eval(input_handles=[...])`).
+  * **Hierarchical Supervisor Swarms & Sub-Budgets (`sarrera-supervisor`, `delegate_subagent`)**: Seeded the 4th specialist agent supporting bounded parent-to-child delegation (`depth <= 2`, anti-self-delegation, capped remaining steps/tokens/USD cost) surfaced in `AgentsView`.
+  * **USD Spend Ceilings & Egress Domain Allowlist (`max_cost_usd`, `egress_allowed_domains`)**: Tracks `estimated_cost_usd` per run, halts runaway executions cleanly, reveals `auth_mode: keyless_gateway_injected` without leaking secrets, and blocks unauthorized external MCP hostnames (`AGENT_EGRESS_BLOCKED`).
+  * **KV-Cache Sticky Session Routing (`services/discovery/router_engine.py`, `X-Sarrera-Session-Id`)**: Preserves model/node affinity across multi-turn agent sessions within `kv_sticky_ttl_sec`, emitting `X-Sarrera-Router-KV-Sticky: hit|miss` and tracking `kv_sticky_hits`.
+
+---
+
 ## [v1.13.0] — 2026-12-17
 
 ### 🚀 Enhancements & New Features (MINOR)

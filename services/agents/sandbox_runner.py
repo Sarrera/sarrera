@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 ALLOWED_IMPORTS = {
     "math",
@@ -55,6 +55,7 @@ FORBIDDEN_NAMES = {
 
 MAX_CODE_CHARS = 8000
 MAX_OUTPUT_CHARS = 4000
+MAX_INJECTED_DATA_BYTES = 2 * 1024 * 1024
 
 
 class SandboxSecurityError(ValueError):
@@ -107,6 +108,7 @@ for lim_name, val in (("RLIMIT_CPU", 3), ("RLIMIT_FSIZE", 1048576), ("RLIMIT_NOF
 
 ALLOWED = set(json.loads(sys.argv[1]))
 USER_CODE = sys.argv[2]
+DATA = json.loads(sys.argv[3]) if len(sys.argv) > 3 else {}
 
 def _safe_import(name, globals=None, locals=None, fromlist=(), level=0):
     top = str(name).split(".", 1)[0]
@@ -126,18 +128,25 @@ SAFE_BUILTINS = {
     "__import__": _safe_import,
 }
 
-exec(compile(USER_CODE, "<sarrera_sandbox>", "exec"), {"__builtins__": SAFE_BUILTINS}, {})
+exec(compile(USER_CODE, "<sarrera_sandbox>", "exec"), {"__builtins__": SAFE_BUILTINS, "DATA": DATA}, {})
 """
 
 
-def run_python_sandbox(code: str, timeout_sec: float = 3.0) -> Dict[str, Any]:
+def run_python_sandbox(
+    code: str,
+    timeout_sec: float = 3.0,
+    injected_data: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """Execute AST-validated Python code inside an isolated `-I` subprocess."""
     validate_sandbox_code(code)
+    serialized_data = json.dumps(injected_data or {}, ensure_ascii=False)
+    if len(serialized_data.encode("utf-8")) > MAX_INJECTED_DATA_BYTES:
+        raise SandboxSecurityError(f"Injected sandbox data exceeds {MAX_INJECTED_DATA_BYTES} byte limit")
     started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="sarrera_sbx_") as tmp_dir:
         try:
             proc = subprocess.run(
-                [sys.executable, "-I", "-c", _WRAPPER_TEMPLATE, json.dumps(sorted(ALLOWED_IMPORTS)), code],
+                [sys.executable, "-I", "-c", _WRAPPER_TEMPLATE, json.dumps(sorted(ALLOWED_IMPORTS)), code, serialized_data],
                 cwd=tmp_dir,
                 env={},
                 capture_output=True,

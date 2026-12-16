@@ -1,7 +1,7 @@
 # SPEC-004: Sarrera Sovereign Agent Substrate (`ai-agents`)
 
 ## Status
-Approved — Target Release: `v1.12.0`
+Approved — Current Release: `v1.14.0` (introduced in `v1.12.0`, expanded in `v1.13.0` and `v1.14.0`)
 
 ## Purpose & Architectural Context
 Sarrera evolves from an **Enterprise Local AI Inference Gateway** into a **Sovereign Inference + Agent Substrate Platform**. Rather than deploying an external multi-repo stack that duplicates IAM (Keycloak), object storage (SeaweedFS), DLP, or observability, Sarrera introduces a native, zero-dependency **`ai-agents`** microservice (`services/agents`, port `8003`) that adapts proven Agent Substrate architectural patterns directly onto Sarrera's existing perimeter:
@@ -100,6 +100,12 @@ To avoid context-window bloat and reduce local GPU VRAM consumption, workspace d
 
 ---
 
-## Phased Roadmap Beyond v1.12.0
-- **Phase 3 (`v1.13+`)**: Optional Next.js collaborative chat shell (`agents/substrate-ui` adapted to `ai-auth` trusted headers, replacing Keycloak) for rich side-by-side Monaco/BetterOffice artifact editing and SSE token streaming.
+## Phased Roadmap & v1.14.0 Enhancements
+- **v1.14.0 (Implemented — Durable Substrate & Routing Hardening)**:
+  - **Append-Only Event Log (`run_events`, `GET /runs/<id>/events`)**: Sequential per-run audit timeline (`seq`, `kind`, `payload`, `ts`) emitted on lifecycle, compaction, offloading, delegation, and approval transitions.
+  - **Deterministic Sliding-Window Context Compaction (`compact_messages`)**: Summarizes intermediate turns above `context_compaction_chars` while keeping system prompt, initial user goal, and recent turns intact.
+  - **Data-by-Reference Tool Result Offloading (`tool_blobs`, `blob_inspect`, `code_sandbox_eval(input_handles=...)`)**: Oversized tool results (> `max_inline_result_bytes`) are persisted to `tool_blobs`, replaced by lightweight `handle://blob_...` envelopes in context, and injected cleanly into the isolated `python -I` sandbox as `DATA`.
+  - **Hierarchical Subagent Swarms with Sub-Budgets (`delegate_subagent`, `sarrera-supervisor`)**: Enforces depth <= 2, prevents self-delegation, caps child steps/tokens/USD cost to parent remaining capacity, and records `parent_run_id`.
+  - **Spend Ceiling & Egress Allowlist (`max_cost_usd`, `egress_allowed_domains`)**: Tracks `estimated_cost_usd` per run and optionally constrains outbound MCP HTTP calls to approved corporate domains with `AGENT_EGRESS_BLOCKED` SIEM alerts.
+  - **KV-Cache Sticky Session Routing (`services/discovery/router_engine.py`)**: `ai-agents` passes `X-Sarrera-Session-Id` (`thread_id`) so `sarrera-auto` applies a bounded sticky score boost (`kv_sticky_boost`, `kv_sticky_ttl_sec`) and reports `X-Sarrera-Router-KV-Sticky: hit|miss`.
 - **Phase 4 (`v2.0`)**: Dedicated, network-isolated worker node for ephemeral code execution (`gVisor` / rootless microVM), keeping the Sarrera control plane strictly non-root and ENS ALTA compliant.

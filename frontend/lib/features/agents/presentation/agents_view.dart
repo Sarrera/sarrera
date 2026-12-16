@@ -1140,6 +1140,13 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
                       _promptCtrl.text = 'Consulta SQL del dataset SLA por nodo';
                     }),
                   ),
+                  ActionChip(
+                    label: const Text('Orquestación Supervisor'),
+                    onPressed: () => setState(() {
+                      _selectedAgentSlug = 'sarrera-supervisor';
+                      _promptCtrl.text = 'Orquestar y delegar análisis SQL de SLA al analista';
+                    }),
+                  ),
                 ],
               ),
               const SizedBox(height: 10),
@@ -1445,7 +1452,11 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
   Widget _buildRunDetailBox(Map<String, dynamic> run) {
     final st = (run['status'] ?? '').toString();
     final journal = (run['journal'] as List?) ?? const [];
+    final events = (run['events'] as List?) ?? const [];
     final parentTid = run['parent_thread_id']?.toString();
+    final parentRunId = run['parent_run_id']?.toString();
+    final estCost = (run['estimated_cost_usd'] as num?)?.toDouble() ?? 0.0;
+    final compactions = (run['compaction_count'] as num?)?.toInt() ?? 0;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
@@ -1467,6 +1478,11 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
                     _TagChip(label: st.toUpperCase(), color: _statusColor(st)),
                     _TagChip(label: '${run['id']}', color: AppTheme.primary),
                     _TagChip(label: 'tokens: ${run['total_tokens'] ?? 0}', color: AppTheme.secondary),
+                    _TagChip(label: 'coste: \$${estCost.toStringAsFixed(4)}', color: AppTheme.success),
+                    if (compactions > 0)
+                      _TagChip(label: 'compactaciones: $compactions', color: AppTheme.warning),
+                    if (parentRunId != null && parentRunId.isNotEmpty)
+                      _TagChip(label: 'subagente de $parentRunId', color: AppTheme.accent),
                     if (parentTid != null && parentTid.isNotEmpty)
                       _TagChip(label: 'fork de $parentTid', color: AppTheme.accent),
                   ],
@@ -1490,6 +1506,24 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
                   '[Step ${jm['step_idx']}] ${jm['effect_id']} · ${jm['tool_name']} (${jm['risk']}) -> ${jm['result']}',
+                  style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: AppTheme.textMuted),
+                ),
+              );
+            }),
+          ],
+          if (events.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text('Event Log Append-Only (run_events):', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppTheme.textSecondary)),
+            ...events.take(8).map((ev) {
+              final em = (ev as Map).cast<String, dynamic>();
+              final tsVal = (em['ts'] as num?)?.toInt() ?? 0;
+              final tsStr = tsVal > 0
+                  ? DateTime.fromMillisecondsSinceEpoch(tsVal * 1000).toIso8601String().substring(11, 19)
+                  : '-';
+              return Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(
+                  '#${em['seq']} [$tsStr] ${em['kind']} · ${em['payload']}',
                   style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: AppTheme.textMuted),
                 ),
               );

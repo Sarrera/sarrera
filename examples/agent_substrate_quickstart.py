@@ -188,7 +188,23 @@ def run_walkthrough(client: Client) -> None:
     assert status == 200 and forked["run"]["parent_thread_id"] == resumed["run"]["thread_id"]
     print(f"   OK -> Forked run={forked['run']['id']} parent_thread={forked['run']['parent_thread_id']}")
 
-    print("\nAll 8 Agent Substrate workflows passed!")
+    print("9. Delegating via Supervisor Subagent (`sarrera-supervisor`) & inspecting Event Log...")
+    status, sup_res = client.req(
+        "POST",
+        "/runs",
+        {
+            "agent_slug": "sarrera-supervisor",
+            "prompt": "Orquestar y delegar análisis SQL de SLA al analista",
+            "dry_run": True,
+        },
+    )
+    assert status == 200 and sup_res["run"]["status"] == "completed"
+    child_id = sup_res["run"]["journal"][0]["result"]["child_run_id"]
+    status, ev_res = client.req("GET", f"/runs/{sup_res['run']['id']}/events")
+    assert status == 200 and len(ev_res.get("events") or []) >= 3
+    print(f"   OK -> Supervisor run={sup_res['run']['id']} delegated child={child_id} events={len(ev_res['events'])}")
+
+    print("\nAll 9 Agent Substrate workflows passed!")
 
 
 def main() -> int:

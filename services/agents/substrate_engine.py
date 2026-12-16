@@ -38,7 +38,7 @@ import sandbox_runner as sandbox
 
 logger = logging.getLogger("sarrera.agents")
 
-VERSION = "1.13.0"
+VERSION = "1.14.0"
 
 AGENTS_DB_PATH = os.environ.get("AGENTS_DB_PATH", "/data/sarrera_agents.db")
 ANALYTICS_DB_PATH = os.environ.get("ANALYTICS_DB_PATH", "/data/sarrera_analytics.db")
@@ -70,6 +70,11 @@ DEFAULT_POLICY: Dict[str, Any] = {
     "max_steps_cap": 12,
     "max_tool_calls_cap": 16,
     "max_tokens_cap": 64000,
+    "max_cost_usd_cap": 10.0,
+    "cost_per_1k_tokens_usd": 0.002,
+    "max_inline_result_bytes": 4096,
+    "context_compaction_chars": 16000,
+    "egress_allowed_domains": [],
     "allow_external_connectors": True,
 }
 
@@ -248,11 +253,16 @@ TOOL_CATALOG: Dict[str, Dict[str, Any]] = {
         "name": "code_sandbox_eval",
         "risk": "moderate",
         "idempotent": False,
-        "description": "Executes AST-validated Python data analysis inside an isolated python -I subprocess.",
+        "description": "Executes AST-validated Python data analysis inside an isolated python -I subprocess. Supports data-by-reference input_handles mapped to DATA.",
         "parameters": {
             "type": "object",
             "properties": {
-                "code": {"type": "string", "description": "Python snippet using safe math/statistics/json/csv modules"},
+                "code": {"type": "string", "description": "Python snippet using safe math/statistics/json/csv modules and optional DATA dict"},
+                "input_handles": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional blob handles (e.g. handle://blob_xxx) injected as DATA dict without polluting LLM context",
+                },
             },
             "required": ["code"],
         },
@@ -268,6 +278,37 @@ TOOL_CATALOG: Dict[str, Dict[str, Any]] = {
                 "sql": {"type": "string", "description": "Read-only SELECT or WITH query"},
             },
             "required": ["sql"],
+        },
+    },
+    "blob_inspect": {
+        "name": "blob_inspect",
+        "risk": "safe",
+        "idempotent": True,
+        "description": "Inspects an offloaded large tool result by handle/blob_id in bounded slices (data-by-reference).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "handle": {"type": "string", "description": "Blob ID or handle://blob_... reference"},
+                "offset": {"type": "integer", "default": 0},
+                "limit": {"type": "integer", "default": 2000},
+            },
+            "required": ["handle"],
+        },
+    },
+    "delegate_subagent": {
+        "name": "delegate_subagent",
+        "risk": "moderate",
+        "idempotent": False,
+        "description": "Delegates a focused subtask to a specialist Sarrera agent under a strict sub-budget.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "target_agent": {"type": "string", "description": "Target agent slug (e.g. sarrera-analyst, sarrera-coder)"},
+                "prompt": {"type": "string", "description": "Focused task prompt for the child agent"},
+                "max_steps": {"type": "integer", "default": 4},
+                "max_tokens": {"type": "integer", "default": 8000},
+            },
+            "required": ["target_agent", "prompt"],
         },
     },
 }
@@ -335,8 +376,8 @@ _BLOCKED_HOSTNAMES = {
 }
 
 
-def validate_connector_url(url: str) -> str:
-    """Validate an external MCP/HTTP connector URL against SSRF vectors."""
+def validate_connector_url(url: str, check_egress_allowlist: bool = False) -> str:
+    """Validate an external MCP/HTTP connector URL against SSRF vectors and optional egress allowlist."""
     raw = (url or "").strip()
     parsed = urlparse(raw)
     if parsed.scheme not in ("http", "https"):
@@ -360,6 +401,28 @@ def validate_connector_url(url: str) -> str:
             raise SubstrateError(f"Blocked non-routable or metadata IP address: {host}", status=400)
         if str(ip_obj) == "169.254.169.254":
             raise SubstrateError("Blocked cloud metadata endpoint", status=400)
+
+    if check_egress_allowlist:
+        allowed_domains = [
+            str(d).strip().lower().lstrip(".")
+            for d in (get_policy().get("egress_allowed_domains") or [])
+            if str(d).strip()
+        ]
+        if allowed_domains:
+            matched = any(host == dom or host.endswith("." + dom) for dom in allowed_domains)
+            if not matched:
+                emit_siem_event(
+                    "AGENT_EGRESS_BLOCKED",
+                    severity=7,
+                    actor="system",
+                    target=host,
+                    outcome="BLOCKED",
+                    detail=f"Egress host '{host}' not in egress_allowed_domains",
+                )
+                raise SubstrateError(
+                    f"Egress blocked by allowlist policy for host '{host}'",
+                    status=403,
+                )
 
     return raw
 
@@ -614,6 +677,22 @@ def ensure_initialized() -> None:
                     owner TEXT NOT NULL,
                     created_at INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS run_events (
+                    run_id TEXT NOT NULL,
+                    seq INTEGER NOT NULL,
+                    kind TEXT NOT NULL,
+                    payload_json TEXT NOT NULL DEFAULT '{}',
+                    ts INTEGER NOT NULL,
+                    PRIMARY KEY (run_id, seq)
+                );
+                CREATE TABLE IF NOT EXISTS tool_blobs (
+                    id TEXT PRIMARY KEY,
+                    run_id TEXT NOT NULL,
+                    tool_name TEXT NOT NULL,
+                    byte_size INTEGER NOT NULL,
+                    content TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                );
                 """
             )
             doc_cols = {r["name"] for r in conn.execute("PRAGMA table_info(documents)").fetchall()}
@@ -624,6 +703,18 @@ def ensure_initialized() -> None:
             ):
                 if col_name not in doc_cols:
                     conn.execute(f"ALTER TABLE documents ADD COLUMN {col_name} {col_def}")
+            agent_cols = {r["name"] for r in conn.execute("PRAGMA table_info(agents)").fetchall()}
+            if "max_cost_usd" not in agent_cols:
+                conn.execute("ALTER TABLE agents ADD COLUMN max_cost_usd REAL DEFAULT 2.0")
+            run_cols = {r["name"] for r in conn.execute("PRAGMA table_info(runs)").fetchall()}
+            for col_name, col_def in (
+                ("parent_run_id", "TEXT DEFAULT ''"),
+                ("estimated_cost_usd", "REAL DEFAULT 0.0"),
+                ("compaction_count", "INTEGER DEFAULT 0"),
+                ("bytes_compacted", "INTEGER DEFAULT 0"),
+            ):
+                if col_name not in run_cols:
+                    conn.execute(f"ALTER TABLE runs ADD COLUMN {col_name} {col_def}")
             now = int(time.time())
             row = conn.execute("SELECT value_json FROM config WHERE key = 'policy'").fetchone()
             if row is None:
@@ -642,11 +733,12 @@ def ensure_initialized() -> None:
                         "Analista documental y de conocimiento con navegación por esquema (OKF), memoria y artefactos versionados.",
                         "sarrera-auto",
                         "Eres Sarrera Analyst. Usa document_outline antes de leer secciones concretas y guarda entregables como artefactos versionados.",
-                        ["calculator", "document_outline", "document_read_section", "document_search", "memory_search", "memory_save", "artifact_read", "artifact_write", "sql_query_readonly"],
+                        ["calculator", "document_outline", "document_read_section", "document_search", "memory_search", "memory_save", "artifact_read", "artifact_write", "sql_query_readonly", "blob_inspect"],
                         "destructive",
                         8,
                         10,
                         32000,
+                        2.0,
                         [],
                     ),
                     (
@@ -656,11 +748,12 @@ def ensure_initialized() -> None:
                         "Agente de ingeniería gobernado que redacta especificaciones y código versionado evitando conflictos de edición.",
                         "sarrera-auto",
                         "Eres Sarrera Coder. Lee documentos por secciones, calcula métricas con precisión y versiona código en artefactos.",
-                        ["calculator", "document_outline", "document_read_section", "artifact_read", "artifact_write", "memory_search", "code_sandbox_eval", "sql_query_readonly"],
+                        ["calculator", "document_outline", "document_read_section", "artifact_read", "artifact_write", "memory_search", "code_sandbox_eval", "sql_query_readonly", "blob_inspect"],
                         "destructive",
                         10,
                         12,
                         48000,
+                        2.0,
                         [],
                     ),
                     (
@@ -675,21 +768,56 @@ def ensure_initialized() -> None:
                         8,
                         8,
                         32000,
+                        2.0,
                         [],
                     ),
                 ]
-                for aid, slug, name, desc, model, sys_p, tools, thresh, ms, mtc, mtok, groups in seeds:
+                for aid, slug, name, desc, model, sys_p, tools, thresh, ms, mtc, mtok, mcost, groups in seeds:
                     conn.execute(
                         """
                         INSERT INTO agents (
                             id, slug, name, description, model, system_prompt,
                             allowed_tools_json, approval_threshold, max_steps,
-                            max_tool_calls, max_tokens_per_run, allowed_groups_json,
+                            max_tool_calls, max_tokens_per_run, max_cost_usd, allowed_groups_json,
                             enabled, created_at, updated_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
                         """,
-                        (aid, slug, name, desc, model, sys_p, json.dumps(tools), thresh, ms, mtc, mtok, json.dumps(groups), now, now),
+                        (aid, slug, name, desc, model, sys_p, json.dumps(tools), thresh, ms, mtc, mtok, mcost, json.dumps(groups), now, now),
                     )
+
+            sup_flag = conn.execute("SELECT value_json FROM config WHERE key = 'seed_v1_14_supervisor'").fetchone()
+            if sup_flag is None:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO agents (
+                        id, slug, name, description, model, system_prompt,
+                        allowed_tools_json, approval_threshold, max_steps,
+                        max_tool_calls, max_tokens_per_run, max_cost_usd, allowed_groups_json,
+                        enabled, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                    """,
+                    (
+                        "agt_supervisor",
+                        "sarrera-supervisor",
+                        "Sarrera Supervisor Orchestrator",
+                        "Agente orquestador jerárquico que delega subtareas a especialistas bajo sub-presupuestos estrictos.",
+                        "sarrera-auto",
+                        "Eres Sarrera Supervisor. Descompón tareas complejas delegando subtareas acotadas mediante delegate_subagent y consolida entregables versionados.",
+                        json.dumps(["delegate_subagent", "document_outline", "memory_search", "artifact_read", "artifact_write"]),
+                        "destructive",
+                        10,
+                        12,
+                        48000,
+                        2.0,
+                        json.dumps([]),
+                        now,
+                        now,
+                    ),
+                )
+                conn.execute(
+                    "INSERT INTO config (key, value_json, updated_at) VALUES ('seed_v1_14_supervisor', 'true', ?)",
+                    (now,),
+                )
 
             doc_count = conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
             if doc_count == 0:
@@ -835,10 +963,32 @@ def update_policy(patch: Dict[str, Any], actor: str = "admin") -> Dict[str, Any]
             if thr not in THRESHOLD_RANKS:
                 raise SubstrateError(f"Invalid approval threshold: {thr}")
             current["default_approval_threshold"] = thr
-        for int_key, lo, hi in (("max_steps_cap", 1, 50), ("max_tool_calls_cap", 1, 100), ("max_tokens_cap", 512, 500000)):
+        for int_key, lo, hi in (
+            ("max_steps_cap", 1, 50),
+            ("max_tool_calls_cap", 1, 100),
+            ("max_tokens_cap", 512, 500000),
+            ("max_inline_result_bytes", 256, 65536),
+            ("context_compaction_chars", 2000, 120000),
+        ):
             if int_key in patch:
                 val = int(patch[int_key])
                 current[int_key] = max(lo, min(hi, val))
+        for float_key, lo_f, hi_f in (
+            ("max_cost_usd_cap", 0.05, 500.0),
+            ("cost_per_1k_tokens_usd", 0.0, 1.0),
+        ):
+            if float_key in patch:
+                current[float_key] = round(max(lo_f, min(hi_f, float(patch[float_key]))), 6)
+        if "egress_allowed_domains" in patch:
+            raw_doms = patch["egress_allowed_domains"]
+            if isinstance(raw_doms, str):
+                raw_doms = [d.strip() for d in raw_doms.split(",")]
+            if isinstance(raw_doms, list):
+                current["egress_allowed_domains"] = [
+                    str(d).strip().lower().lstrip(".")
+                    for d in raw_doms
+                    if str(d).strip()
+                ]
 
         now = int(time.time())
         conn = _connect()
@@ -856,6 +1006,8 @@ def update_policy(patch: Dict[str, Any], actor: str = "admin") -> Dict[str, Any]
 
 
 def _row_to_agent(row: sqlite3.Row) -> Dict[str, Any]:
+    keys = row.keys()
+    raw_cost = row["max_cost_usd"] if "max_cost_usd" in keys and row["max_cost_usd"] is not None else 2.0
     return {
         "id": row["id"],
         "slug": row["slug"],
@@ -868,6 +1020,7 @@ def _row_to_agent(row: sqlite3.Row) -> Dict[str, Any]:
         "max_steps": row["max_steps"],
         "max_tool_calls": row["max_tool_calls"],
         "max_tokens_per_run": row["max_tokens_per_run"],
+        "max_cost_usd": float(raw_cost),
         "allowed_groups": json.loads(row["allowed_groups_json"]),
         "enabled": bool(row["enabled"]),
         "created_at": row["created_at"],
@@ -920,6 +1073,9 @@ def upsert_agent(data: Dict[str, Any], actor: str = "admin") -> Dict[str, Any]:
     max_steps = max(1, min(int(policy["max_steps_cap"]), int(data.get("max_steps") or 8)))
     max_tool_calls = max(1, min(int(policy["max_tool_calls_cap"]), int(data.get("max_tool_calls") or 10)))
     max_tokens = max(256, min(int(policy["max_tokens_cap"]), int(data.get("max_tokens_per_run") or 32000)))
+    max_cost_cap = float(policy.get("max_cost_usd_cap", 10.0))
+    raw_cost = data.get("max_cost_usd")
+    max_cost_usd = round(max(0.01, min(max_cost_cap, float(raw_cost if raw_cost is not None else 2.0))), 4)
     allowed_groups = [str(g).strip() for g in (data.get("allowed_groups") or []) if str(g).strip()]
     enabled = 1 if data.get("enabled", True) else 0
     model = str(data.get("model") or policy["default_model"]).strip()
@@ -942,14 +1098,14 @@ def upsert_agent(data: Dict[str, Any], actor: str = "admin") -> Dict[str, Any]:
                     """
                     UPDATE agents SET slug = ?, name = ?, description = ?, model = ?, system_prompt = ?,
                         allowed_tools_json = ?, approval_threshold = ?, max_steps = ?,
-                        max_tool_calls = ?, max_tokens_per_run = ?, allowed_groups_json = ?,
+                        max_tool_calls = ?, max_tokens_per_run = ?, max_cost_usd = ?, allowed_groups_json = ?,
                         enabled = ?, updated_at = ?
                     WHERE id = ?
                     """,
                     (
                         slug, name, description, model, system_prompt,
                         json.dumps(allowed_tools), threshold, max_steps,
-                        max_tool_calls, max_tokens, json.dumps(allowed_groups),
+                        max_tool_calls, max_tokens, max_cost_usd, json.dumps(allowed_groups),
                         enabled, now, agent_id,
                     ),
                 )
@@ -960,14 +1116,14 @@ def upsert_agent(data: Dict[str, Any], actor: str = "admin") -> Dict[str, Any]:
                     INSERT INTO agents (
                         id, slug, name, description, model, system_prompt,
                         allowed_tools_json, approval_threshold, max_steps,
-                        max_tool_calls, max_tokens_per_run, allowed_groups_json,
+                        max_tool_calls, max_tokens_per_run, max_cost_usd, allowed_groups_json,
                         enabled, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         agent_id, slug, name, description, model, system_prompt,
                         json.dumps(allowed_tools), threshold, max_steps,
-                        max_tool_calls, max_tokens, json.dumps(allowed_groups),
+                        max_tool_calls, max_tokens, max_cost_usd, json.dumps(allowed_groups),
                         enabled, now, now,
                     ),
                 )
@@ -1008,6 +1164,7 @@ def list_connectors() -> List[Dict[str, Any]]:
                     "base_url": r["base_url"],
                     "risk": r["risk"],
                     "has_auth_header": bool(r["auth_header"]),
+                    "auth_mode": "keyless_gateway_injected" if bool(r["auth_header"]) else "none",
                     "enabled": bool(r["enabled"]),
                     "created_at": r["created_at"],
                 }
@@ -1059,6 +1216,7 @@ def upsert_connector(data: Dict[str, Any], actor: str = "admin") -> Dict[str, An
                 "base_url": row["base_url"],
                 "risk": row["risk"],
                 "has_auth_header": bool(row["auth_header"]),
+                "auth_mode": "keyless_gateway_injected" if bool(row["auth_header"]) else "none",
                 "enabled": bool(row["enabled"]),
                 "created_at": row["created_at"],
             }
@@ -1655,6 +1813,164 @@ def erase_memories_for_subject(subject: str, actor: str = "admin") -> int:
 
 
 # ==============================================================================
+# APPEND-ONLY EVENT LOG, DATA-BY-REFERENCE BLOBS & CONTEXT COMPACTION
+# ==============================================================================
+
+def append_run_event(run_id: str, kind: str, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Append an immutable sequential event row to `run_events` for deterministic replay."""
+    ensure_initialized()
+    now = int(time.time())
+    payload_str = json.dumps(payload or {}, ensure_ascii=False)
+    with _DB_LOCK:
+        conn = _connect()
+        try:
+            row = conn.execute("SELECT COALESCE(MAX(seq), -1) AS max_seq FROM run_events WHERE run_id = ?", (run_id,)).fetchone()
+            next_seq = int(row["max_seq"]) + 1 if row else 0
+            conn.execute(
+                "INSERT INTO run_events (run_id, seq, kind, payload_json, ts) VALUES (?, ?, ?, ?, ?)",
+                (run_id, next_seq, kind, payload_str, now),
+            )
+            conn.commit()
+            return {"run_id": run_id, "seq": next_seq, "kind": kind, "payload": payload or {}, "ts": now}
+        finally:
+            conn.close()
+
+
+def list_run_events(run_id: str) -> List[Dict[str, Any]]:
+    ensure_initialized()
+    with _DB_LOCK:
+        conn = _connect()
+        try:
+            rows = conn.execute(
+                "SELECT run_id, seq, kind, payload_json, ts FROM run_events WHERE run_id = ? ORDER BY seq ASC",
+                (run_id,),
+            ).fetchall()
+            return [
+                {
+                    "run_id": r["run_id"],
+                    "seq": r["seq"],
+                    "kind": r["kind"],
+                    "payload": json.loads(r["payload_json"] or "{}"),
+                    "ts": r["ts"],
+                }
+                for r in rows
+            ]
+        finally:
+            conn.close()
+
+
+def _normalize_blob_id(blob_id_or_handle: str) -> str:
+    raw = (blob_id_or_handle or "").strip()
+    if raw.startswith("handle://"):
+        raw = raw[len("handle://"):]
+    return raw
+
+
+def save_tool_blob(run_id: str, tool_name: str, content: str) -> Dict[str, Any]:
+    """Persist an oversized tool output in `tool_blobs` for data-by-reference chaining."""
+    ensure_initialized()
+    blob_id = f"blob_{secrets.token_hex(6)}"
+    now = int(time.time())
+    byte_size = len((content or "").encode("utf-8"))
+    with _DB_LOCK:
+        conn = _connect()
+        try:
+            conn.execute(
+                "INSERT INTO tool_blobs (id, run_id, tool_name, byte_size, content, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (blob_id, run_id, tool_name, byte_size, content or "", now),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    return {
+        "id": blob_id,
+        "handle": f"handle://{blob_id}",
+        "run_id": run_id,
+        "tool_name": tool_name,
+        "byte_size": byte_size,
+        "created_at": now,
+    }
+
+
+def get_tool_blob(blob_id_or_handle: str) -> Optional[Dict[str, Any]]:
+    ensure_initialized()
+    bid = _normalize_blob_id(blob_id_or_handle)
+    if not bid:
+        return None
+    with _DB_LOCK:
+        conn = _connect()
+        try:
+            row = conn.execute("SELECT * FROM tool_blobs WHERE id = ?", (bid,)).fetchone()
+            if not row:
+                return None
+            out = dict(row)
+            out["handle"] = f"handle://{out['id']}"
+            return out
+        finally:
+            conn.close()
+
+
+def list_run_blobs(run_id: str) -> List[Dict[str, Any]]:
+    ensure_initialized()
+    with _DB_LOCK:
+        conn = _connect()
+        try:
+            rows = conn.execute(
+                "SELECT id, run_id, tool_name, byte_size, created_at FROM tool_blobs WHERE run_id = ? ORDER BY created_at ASC",
+                (run_id,),
+            ).fetchall()
+            out = []
+            for r in rows:
+                d = dict(r)
+                d["handle"] = f"handle://{d['id']}"
+                out.append(d)
+            return out
+        finally:
+            conn.close()
+
+
+def compact_messages(
+    messages: List[Dict[str, Any]],
+    max_chars: int = 16000,
+    keep_recent: int = 4,
+) -> Tuple[List[Dict[str, Any]], int]:
+    """Deterministically compact middle turn history when serialized prompt size exceeds `max_chars`."""
+    if not messages or len(messages) <= keep_recent + 2:
+        return messages, 0
+    before_len = len(json.dumps(messages, ensure_ascii=False))
+    if before_len <= max_chars:
+        return messages, 0
+
+    head = messages[:2]
+    middle = messages[2:-keep_recent]
+    tail = messages[-keep_recent:]
+
+    tool_names = [str(m.get("name") or "") for m in middle if m.get("role") == "tool" and m.get("name")]
+    digest_parts = []
+    for m in middle:
+        role = m.get("role", "msg")
+        snippet = str(m.get("content") or "").replace("\n", " ").strip()[:80]
+        if snippet:
+            digest_parts.append(f"{role}: {snippet}")
+        if len(digest_parts) >= 4:
+            break
+
+    summary_msg = {
+        "role": "system",
+        "content": (
+            f"[Sarrera Context Compaction] Summarized {len(middle)} intermediate turns "
+            f"(tools={tool_names or ['none']}). Key points: {' | '.join(digest_parts)}"
+        ),
+    }
+    compacted = head + [summary_msg] + tail
+    after_len = len(json.dumps(compacted, ensure_ascii=False))
+    saved = max(0, before_len - after_len)
+    if saved == 0:
+        return messages, 0
+    return compacted, saved
+
+
+# ==============================================================================
 # TOOL EXECUTION & EFFECT JOURNAL
 # ==============================================================================
 
@@ -1702,8 +2018,19 @@ def _run_tool_impl(tool_name: str, args: Dict[str, Any], actor: str, run_id: str
 
     if tool_name == "code_sandbox_eval":
         code = str(args.get("code") or "")
+        injected_data: Dict[str, Any] = {}
+        raw_handles = args.get("input_handles") or []
+        if isinstance(raw_handles, list):
+            for h in raw_handles[:8]:
+                blob = get_tool_blob(str(h))
+                if blob:
+                    raw_c = blob["content"]
+                    try:
+                        injected_data[blob["id"]] = json.loads(raw_c)
+                    except Exception:
+                        injected_data[blob["id"]] = raw_c
         try:
-            sbx = sandbox.run_python_sandbox(code)
+            sbx = sandbox.run_python_sandbox(code, injected_data=injected_data or None)
             emit_siem_event(
                 "AGENT_SANDBOX_EXECUTED",
                 severity=5,
@@ -1711,8 +2038,10 @@ def _run_tool_impl(tool_name: str, args: Dict[str, Any], actor: str, run_id: str
                 target="python_sandbox",
                 outcome="OK" if sbx["ok"] else "ERROR",
                 detail=f"duration={sbx['duration_ms']}ms rc={sbx['returncode']}",
-                details={"run_id": run_id},
+                details={"run_id": run_id, "injected_blobs": list(injected_data.keys())},
             )
+            if injected_data:
+                sbx["injected_blobs"] = list(injected_data.keys())
             return sbx
         except sandbox.SandboxSecurityError as exc:
             emit_siem_event(
@@ -1725,6 +2054,107 @@ def _run_tool_impl(tool_name: str, args: Dict[str, Any], actor: str, run_id: str
                 details={"run_id": run_id},
             )
             return {"ok": False, "error": f"Sandbox security policy violation: {exc}"}
+
+    if tool_name == "blob_inspect":
+        handle = str(args.get("handle") or "").strip()
+        blob = get_tool_blob(handle)
+        if not blob:
+            return {"ok": False, "error": f"Blob '{handle}' not found"}
+        offset = max(0, int(args.get("offset") or 0))
+        limit = max(100, min(8000, int(args.get("limit") or 2000)))
+        content = blob["content"]
+        slice_txt = content[offset : offset + limit]
+        return {
+            "ok": True,
+            "blob_id": blob["id"],
+            "handle": blob["handle"],
+            "offset": offset,
+            "limit": limit,
+            "total_chars": len(content),
+            "has_more": (offset + limit) < len(content),
+            "slice": slice_txt,
+        }
+
+    if tool_name == "delegate_subagent":
+        parent = _load_run(run_id)
+        if not parent:
+            return {"ok": False, "error": f"Parent run '{run_id}' not found"}
+        depth = int((parent.get("state") or {}).get("delegation_depth", 0))
+        if depth >= 2:
+            return {"ok": False, "error": "Maximum subagent delegation depth (2) reached"}
+
+        target_ref = str(args.get("target_agent") or "").strip()
+        sub_prompt = str(args.get("prompt") or "").strip()
+        if not target_ref or not sub_prompt:
+            return {"ok": False, "error": "Both 'target_agent' and 'prompt' are required"}
+
+        child_agent = get_agent(target_ref)
+        if not child_agent or not child_agent["enabled"]:
+            return {"ok": False, "error": f"Target subagent '{target_ref}' not found or disabled"}
+        if child_agent["slug"] == parent["agent_slug"]:
+            return {"ok": False, "error": "Self-delegation is not permitted"}
+
+        parent_agent = get_agent(parent["agent_id"]) or get_agent(parent["agent_slug"])
+        parent_budget = (parent.get("state") or {}).get("budget_override") or {}
+        p_max_steps = int(parent_budget.get("max_steps") or (parent_agent["max_steps"] if parent_agent else 8))
+        p_max_tokens = int(parent_budget.get("max_tokens_per_run") or (parent_agent["max_tokens_per_run"] if parent_agent else 32000))
+        p_max_cost = float(parent_budget.get("max_cost_usd") or (parent_agent.get("max_cost_usd", 2.0) if parent_agent else 2.0))
+
+        rem_steps = max(1, p_max_steps - int(parent["step_count"]))
+        rem_tokens = max(256, p_max_tokens - int(parent["total_tokens"]))
+        rem_cost = max(0.01, round(p_max_cost - float(parent.get("estimated_cost_usd") or 0.0), 6))
+
+        req_steps = int(args.get("max_steps") or 4)
+        req_tokens = int(args.get("max_tokens") or 8000)
+        eff_steps = max(1, min(req_steps, rem_steps, int(child_agent["max_steps"])))
+        eff_tokens = max(256, min(req_tokens, rem_tokens, int(child_agent["max_tokens_per_run"])))
+        eff_cost = round(min(rem_cost, float(child_agent.get("max_cost_usd", 2.0))), 6)
+
+        child_run = start_run(
+            agent_ref=child_agent["slug"],
+            prompt=sub_prompt,
+            actor=actor,
+            user_groups=parent.get("user_groups"),
+            dry_run=bool(parent.get("dry_run", False)),
+            parent_thread_id=parent.get("thread_id"),
+            parent_run_id=run_id,
+            delegation_depth=depth + 1,
+            budget_override={
+                "max_steps": eff_steps,
+                "max_tokens_per_run": eff_tokens,
+                "max_cost_usd": eff_cost,
+            },
+        )
+        append_run_event(
+            run_id,
+            "subagent_delegated",
+            {
+                "child_run_id": child_run["id"],
+                "target_agent": child_agent["slug"],
+                "status": child_run["status"],
+                "depth": depth + 1,
+                "sub_budget": {"max_steps": eff_steps, "max_tokens": eff_tokens, "max_cost_usd": eff_cost},
+            },
+        )
+        emit_siem_event(
+            "AGENT_SUBAGENT_DELEGATED",
+            severity=5,
+            actor=actor,
+            target=child_agent["slug"],
+            outcome=child_run["status"].upper(),
+            detail=f"Run {run_id} delegated to {child_agent['slug']} ({child_run['id']})",
+            details={"parent_run_id": run_id, "child_run_id": child_run["id"]},
+        )
+        return {
+            "ok": child_run["status"] in ("completed", "waiting_approval"),
+            "child_run_id": child_run["id"],
+            "target_agent": child_agent["slug"],
+            "status": child_run["status"],
+            "output": str(child_run.get("output") or "")[:1200],
+            "step_count": child_run["step_count"],
+            "total_tokens": child_run["total_tokens"],
+            "estimated_cost_usd": child_run.get("estimated_cost_usd", 0.0),
+        }
 
     if tool_name == "sql_query_readonly":
         return execute_readonly_sql(str(args.get("sql") or ""), actor=actor, run_id=run_id)
@@ -1770,7 +2200,7 @@ def _run_tool_impl(tool_name: str, args: Dict[str, Any], actor: str, run_id: str
                 conn.close()
         if not row:
             return {"ok": False, "error": f"Enabled connector '{cid}' not found"}
-        target_url = validate_connector_url(row["base_url"])
+        target_url = validate_connector_url(row["base_url"], check_egress_allowlist=True)
         rpc_body = json.dumps({
             "jsonrpc": "2.0",
             "id": secrets.token_hex(4),
@@ -1891,6 +2321,7 @@ def _call_discovery_llm(
     messages: List[Dict[str, Any]],
     tools: List[Dict[str, Any]],
     bearer_token: Optional[str] = None,
+    session_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Send inference exclusively through Sarrera Discovery (DLP -> Smart Router -> QoS -> LiteLLM)."""
     token = (bearer_token or "").strip() or LITELLM_MASTER_KEY
@@ -1903,14 +2334,18 @@ def _call_discovery_llm(
         body["tools"] = tools
         body["tool_choice"] = "auto"
 
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}",
+    }
+    if session_id:
+        headers["X-Sarrera-Session-Id"] = str(session_id)
+
     req = urllib.request.Request(
         f"{INFERENCE_BASE_URL}/chat/completions",
         data=json.dumps(body).encode("utf-8"),
         method="POST",
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {token}",
-        },
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(req, timeout=60.0) as resp:
@@ -1960,6 +2395,18 @@ def _dry_run_plan_step(prompt: str, step_idx: int, allowed_tools: List[str], mes
     """Deterministic simulation planner for Playground demos & offline verification."""
     low = (prompt or "").lower()
     if step_idx == 0:
+        if any(k in low for k in ("delegar", "supervisor", "swarm", "orquestar")) and "delegate_subagent" in allowed_tools:
+            return (
+                "delegate_subagent",
+                {
+                    "target_agent": "sarrera-analyst",
+                    "prompt": "Consulta SQL del dataset SLA por nodo",
+                    "max_steps": 4,
+                    "max_tokens": 8000,
+                },
+                "Delegando subtarea gobernada a sarrera-analyst con sub-presupuesto estricto.",
+                150,
+            )
         if any(k in low for k in ("desplegar", "deploy", "restart", "borrar", "delete", "change", "aprobar", "ticket")) and "change_ticket_exec" in allowed_tools:
             return (
                 "change_ticket_exec",
@@ -2048,9 +2495,38 @@ def _load_run(run_id: str) -> Optional[Dict[str, Any]]:
                 for j in journal
             ]
             out["approvals"] = [dict(a) for a in approvals]
+            out["events"] = list_run_events(run_id)
+            out["blobs"] = list_run_blobs(run_id)
             return out
         finally:
             conn.close()
+
+
+def _format_tool_message_content(
+    run_id: str,
+    tool_name: str,
+    result: Dict[str, Any],
+    max_inline_bytes: int,
+) -> str:
+    raw_str = json.dumps(result, ensure_ascii=False)
+    if len(raw_str.encode("utf-8")) <= max_inline_bytes:
+        return raw_str
+    blob = save_tool_blob(run_id, tool_name, raw_str)
+    append_run_event(
+        run_id,
+        "blob_offloaded",
+        {"blob_id": blob["id"], "tool_name": tool_name, "byte_size": blob["byte_size"]},
+    )
+    envelope = {
+        "ok": result.get("ok", True),
+        "offloaded": True,
+        "blob_id": blob["id"],
+        "handle": blob["handle"],
+        "byte_size": blob["byte_size"],
+        "preview": raw_str[:320],
+        "hint": "Use blob_inspect(handle) or code_sandbox_eval(input_handles=[handle])",
+    }
+    return json.dumps(envelope, ensure_ascii=False)
 
 
 def _drive_run_loop(
@@ -2063,15 +2539,29 @@ def _drive_run_loop(
     if not run:
         raise SubstrateError(f"Run '{run_id}' not found", status=404)
 
+    policy = get_policy()
+    max_inline_bytes = int(policy.get("max_inline_result_bytes", 4096))
+    compaction_chars = int(policy.get("context_compaction_chars", 16000))
+    cost_per_1k = float(policy.get("cost_per_1k_tokens_usd", 0.002))
+
     state = run["state"]
     messages: List[Dict[str, Any]] = state.get("messages") or []
     step_count = int(run["step_count"])
     tool_calls_used = int(run["tool_call_count"])
     total_tokens = int(run["total_tokens"])
+    estimated_cost_usd = float(run.get("estimated_cost_usd") or 0.0)
+    compaction_count = int(run.get("compaction_count") or 0)
+    bytes_compacted = int(run.get("bytes_compacted") or 0)
     dry_run = bool(run["dry_run"])
     allowed_tools: List[str] = agent["allowed_tools"]
     threshold_rank = THRESHOLD_RANKS.get(agent["approval_threshold"], 2)
     tools_schema = _openai_tools_schema(allowed_tools)
+
+    budget_override = state.get("budget_override") or {}
+    eff_max_steps = int(budget_override.get("max_steps") or agent["max_steps"])
+    eff_max_tool_calls = int(budget_override.get("max_tool_calls") or agent["max_tool_calls"])
+    eff_max_tokens = int(budget_override.get("max_tokens_per_run") or agent["max_tokens_per_run"])
+    eff_max_cost_usd = float(budget_override.get("max_cost_usd") or agent.get("max_cost_usd", 2.0))
 
     # If resuming from an approved pending action, execute that exact effect first
     pending_action = state.get("pending_action")
@@ -2079,13 +2569,18 @@ def _drive_run_loop(
         tname = pending_action["tool_name"]
         targs = pending_action["args"]
         p_step = int(pending_action["step_idx"])
-        eff_id, result, _ = execute_tool_with_journal(run_id, p_step, tname, targs, actor=run["actor"])
+        eff_id, result, replayed = execute_tool_with_journal(run_id, p_step, tname, targs, actor=run["actor"])
         tool_calls_used += 1
+        append_run_event(
+            run_id,
+            "tool_executed",
+            {"step_idx": p_step, "tool_name": tname, "effect_id": eff_id, "replayed": replayed, "approved": True},
+        )
         messages.append({
             "role": "tool",
             "tool_call_id": eff_id,
             "name": tname,
-            "content": json.dumps(result),
+            "content": _format_tool_message_content(run_id, tname, result, max_inline_bytes),
         })
         state.pop("pending_action", None)
         step_count = p_step + 1
@@ -2095,24 +2590,64 @@ def _drive_run_loop(
     error = ""
 
     while True:
-        if step_count >= agent["max_steps"] or tool_calls_used >= agent["max_tool_calls"] or total_tokens >= agent["max_tokens_per_run"]:
+        estimated_cost_usd = round((total_tokens / 1000.0) * cost_per_1k, 6)
+        if (
+            step_count >= eff_max_steps
+            or tool_calls_used >= eff_max_tool_calls
+            or total_tokens >= eff_max_tokens
+            or estimated_cost_usd >= eff_max_cost_usd
+        ):
             status = "budget_exceeded"
-            error = "Execution budget exceeded (max_steps, max_tool_calls, or max_tokens_per_run)"
+            error = "Execution budget exceeded (max_steps, max_tool_calls, max_tokens_per_run, or max_cost_usd)"
             output = output or error
+            append_run_event(
+                run_id,
+                "budget_ceiling_reached",
+                {
+                    "step_count": step_count,
+                    "tool_calls_used": tool_calls_used,
+                    "total_tokens": total_tokens,
+                    "estimated_cost_usd": estimated_cost_usd,
+                    "limits": {
+                        "max_steps": eff_max_steps,
+                        "max_tool_calls": eff_max_tool_calls,
+                        "max_tokens_per_run": eff_max_tokens,
+                        "max_cost_usd": eff_max_cost_usd,
+                    },
+                },
+            )
             emit_siem_event("AGENT_BUDGET_EXCEEDED", severity=5, actor=run["actor"], target=agent["slug"], outcome="BUDGET_EXCEEDED", detail=error)
             break
+
+        messages, saved_now = compact_messages(messages, max_chars=compaction_chars)
+        if saved_now > 0:
+            compaction_count += 1
+            bytes_compacted += saved_now
+            append_run_event(
+                run_id,
+                "context_compacted",
+                {"step_idx": step_count, "bytes_saved": saved_now, "compaction_count": compaction_count},
+            )
 
         try:
             if dry_run:
                 tname, targs, content, used_tok = _dry_run_plan_step(run["prompt"], step_count, allowed_tools, messages)
             else:
-                resp = _call_discovery_llm(agent["model"], messages, tools_schema, bearer_token=bearer_token)
+                resp = _call_discovery_llm(
+                    agent["model"],
+                    messages,
+                    tools_schema,
+                    bearer_token=bearer_token,
+                    session_id=run.get("thread_id") or run_id,
+                )
                 tname, targs, content, used_tok = _extract_tool_call_from_response(resp)
             total_tokens += used_tok
+            estimated_cost_usd = round((total_tokens / 1000.0) * cost_per_1k, 6)
         except SubstrateError as exc:
             status = "failed"
             error = exc.message
             output = error
+            append_run_event(run_id, "run_failed", {"error": error})
             emit_siem_event("AGENT_RUN_FAILED", severity=6, actor=run["actor"], target=agent["slug"], outcome="FAILED", detail=error)
             break
 
@@ -2120,6 +2655,7 @@ def _drive_run_loop(
             status = "completed"
             output = content or "Run completed."
             messages.append({"role": "assistant", "content": output})
+            append_run_event(run_id, "run_completed", {"step_count": step_count, "total_tokens": total_tokens, "estimated_cost_usd": estimated_cost_usd})
             break
 
         if tname not in allowed_tools:
@@ -2161,7 +2697,8 @@ def _drive_run_loop(
                     conn.execute(
                         """
                         UPDATE runs
-                        SET status = 'waiting_approval', output = ?, step_count = ?, tool_call_count = ?, total_tokens = ?, state_json = ?, updated_at = ?
+                        SET status = 'waiting_approval', output = ?, step_count = ?, tool_call_count = ?, total_tokens = ?,
+                            estimated_cost_usd = ?, compaction_count = ?, bytes_compacted = ?, state_json = ?, updated_at = ?
                         WHERE id = ?
                         """,
                         (
@@ -2169,6 +2706,9 @@ def _drive_run_loop(
                             step_count,
                             tool_calls_used,
                             total_tokens,
+                            estimated_cost_usd,
+                            compaction_count,
+                            bytes_compacted,
                             json.dumps(state),
                             now,
                             run_id,
@@ -2177,6 +2717,11 @@ def _drive_run_loop(
                     conn.commit()
                 finally:
                     conn.close()
+            append_run_event(
+                run_id,
+                "approval_paused",
+                {"approval_id": approval_id, "tool_name": tname, "risk": risk, "step_idx": step_count},
+            )
             emit_siem_event(
                 "AGENT_APPROVAL_REQUESTED",
                 severity=6,
@@ -2189,8 +2734,13 @@ def _drive_run_loop(
             return _load_run(run_id) or {}
 
         # Execute tool via Effect Journal
-        eff_id, result, _ = execute_tool_with_journal(run_id, step_count, tname, targs, actor=run["actor"])
+        eff_id, result, replayed = execute_tool_with_journal(run_id, step_count, tname, targs, actor=run["actor"])
         tool_calls_used += 1
+        append_run_event(
+            run_id,
+            "tool_executed",
+            {"step_idx": step_count, "tool_name": tname, "effect_id": eff_id, "replayed": replayed},
+        )
         messages.append({
             "role": "assistant",
             "content": content or "",
@@ -2200,7 +2750,7 @@ def _drive_run_loop(
             "role": "tool",
             "tool_call_id": eff_id,
             "name": tname,
-            "content": json.dumps(result),
+            "content": _format_tool_message_content(run_id, tname, result, max_inline_bytes),
         })
         step_count += 1
 
@@ -2212,10 +2762,24 @@ def _drive_run_loop(
             conn.execute(
                 """
                 UPDATE runs
-                SET status = ?, output = ?, error = ?, step_count = ?, tool_call_count = ?, total_tokens = ?, state_json = ?, updated_at = ?
+                SET status = ?, output = ?, error = ?, step_count = ?, tool_call_count = ?, total_tokens = ?,
+                    estimated_cost_usd = ?, compaction_count = ?, bytes_compacted = ?, state_json = ?, updated_at = ?
                 WHERE id = ?
                 """,
-                (status, output, error, step_count, tool_calls_used, total_tokens, json.dumps(state), now, run_id),
+                (
+                    status,
+                    output,
+                    error,
+                    step_count,
+                    tool_calls_used,
+                    total_tokens,
+                    estimated_cost_usd,
+                    compaction_count,
+                    bytes_compacted,
+                    json.dumps(state),
+                    now,
+                    run_id,
+                ),
             )
             conn.commit()
         finally:
@@ -2232,6 +2796,9 @@ def start_run(
     bearer_token: Optional[str] = None,
     thread_id: Optional[str] = None,
     parent_thread_id: Optional[str] = None,
+    parent_run_id: str = "",
+    delegation_depth: int = 0,
+    budget_override: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Create and execute a durable agent run."""
     ensure_initialized()
@@ -2256,7 +2823,12 @@ def start_run(
         {"role": "system", "content": agent["system_prompt"]},
         {"role": "user", "content": prompt.strip()},
     ]
-    state = {"messages": init_messages}
+    state: Dict[str, Any] = {
+        "messages": init_messages,
+        "delegation_depth": int(delegation_depth),
+    }
+    if budget_override:
+        state["budget_override"] = budget_override
 
     with _DB_LOCK:
         conn = _connect()
@@ -2264,15 +2836,17 @@ def start_run(
             conn.execute(
                 """
                 INSERT INTO runs (
-                    id, thread_id, parent_thread_id, agent_id, agent_slug, actor, user_groups_json,
+                    id, thread_id, parent_thread_id, parent_run_id, agent_id, agent_slug, actor, user_groups_json,
                     prompt, status, output, error, model_used, step_count, tool_call_count,
-                    total_tokens, dry_run, state_json, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running', '', '', ?, 0, 0, 0, ?, ?, ?, ?)
+                    total_tokens, estimated_cost_usd, compaction_count, bytes_compacted,
+                    dry_run, state_json, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', '', '', ?, 0, 0, 0, 0.0, 0, 0, ?, ?, ?, ?)
                 """,
                 (
                     run_id,
                     tid,
                     parent_thread_id,
+                    parent_run_id or "",
                     agent["id"],
                     agent["slug"],
                     actor or "anonymous",
@@ -2289,6 +2863,11 @@ def start_run(
         finally:
             conn.close()
 
+    append_run_event(
+        run_id,
+        "run_started",
+        {"agent_slug": agent["slug"], "actor": actor, "dry_run": bool(dry_run), "parent_run_id": parent_run_id or ""},
+    )
     return _drive_run_loop(run_id, agent, bearer_token=bearer_token)
 
 
@@ -2350,6 +2929,11 @@ def fork_run(
         finally:
             conn.close()
 
+    append_run_event(
+        new_run_id,
+        "run_started",
+        {"agent_slug": agent["slug"], "actor": actor or orig["actor"], "forked_from_run": run_id},
+    )
     return _drive_run_loop(new_run_id, agent, bearer_token=bearer_token)
 
 
@@ -2398,6 +2982,12 @@ def decide_approval(
     if not run:
         return {"approval": apr_dict, "run": None}
 
+    append_run_event(
+        run["id"],
+        "approval_decided",
+        {"approval_id": approval_id, "decision": dec, "decided_by": decided_by, "note": note[:120]},
+    )
+
     if dec == "rejected":
         state = run["state"]
         messages = state.get("messages") or []
@@ -2421,6 +3011,7 @@ def decide_approval(
                 conn.commit()
             finally:
                 conn.close()
+        append_run_event(run["id"], "run_completed", {"reason": "approval_rejected"})
         return {"approval": apr_dict, "run": _load_run(run["id"])}
 
     agent = get_agent(run["agent_id"])
@@ -2462,7 +3053,13 @@ def list_runs(limit: int = 30) -> List[Dict[str, Any]]:
         conn = _connect()
         try:
             rows = conn.execute(
-                "SELECT id, thread_id, parent_thread_id, agent_id, agent_slug, actor, prompt, status, output, error, model_used, step_count, tool_call_count, total_tokens, dry_run, created_at, updated_at "
+                "SELECT id, thread_id, parent_thread_id, COALESCE(parent_run_id, '') AS parent_run_id, "
+                "agent_id, agent_slug, actor, prompt, status, output, error, model_used, "
+                "step_count, tool_call_count, total_tokens, "
+                "COALESCE(estimated_cost_usd, 0.0) AS estimated_cost_usd, "
+                "COALESCE(compaction_count, 0) AS compaction_count, "
+                "COALESCE(bytes_compacted, 0) AS bytes_compacted, "
+                "dry_run, created_at, updated_at "
                 "FROM runs ORDER BY created_at DESC LIMIT ?",
                 (max(1, min(200, int(limit))),),
             ).fetchall()
@@ -2649,6 +3246,13 @@ def get_status() -> Dict[str, Any]:
     memories = list_memories()
     schedules = list_schedules()
     datasets = list_datasets()
+    with _DB_LOCK:
+        conn = _connect()
+        try:
+            blobs_total = int(conn.execute("SELECT COUNT(*) FROM tool_blobs").fetchone()[0])
+            events_total = int(conn.execute("SELECT COUNT(*) FROM run_events").fetchone()[0])
+        finally:
+            conn.close()
 
     return {
         "version": VERSION,
@@ -2666,6 +3270,8 @@ def get_status() -> Dict[str, Any]:
             "schedules_total": len(schedules),
             "connectors_total": len(connectors),
             "datasets_total": len(datasets),
+            "blobs_total": blobs_total,
+            "events_total": events_total,
         },
         "tools": list(TOOL_CATALOG.values()),
         "agents": agents,

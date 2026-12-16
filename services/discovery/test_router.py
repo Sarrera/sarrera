@@ -455,6 +455,58 @@ class SmartRouterEngineTests(unittest.TestCase):
                 s.shutdown()
                 s.server_close()
 
+    # ------------------------------------------------------------------
+    # 5. KV-Cache Sticky Session Routing
+    # ------------------------------------------------------------------
+    def test_kv_cache_sticky_session_routing(self):
+        re_mod.save_router_config({
+            "enabled": True,
+            "routing_mode": "auto_only",
+            "strategy": "balanced",
+            "kv_sticky_routing": True,
+            "kv_sticky_ttl_sec": 300,
+            "kv_sticky_boost": 0.45,
+        })
+        followup_prompt = "Dame un comando curl para diagnosticar el endpoint"
+        # Baseline with a fresh session selects basic-coder (miss)
+        r_baseline = re_mod.route_inference_request(
+            body={"model": "sarrera-auto", "messages": [{"role": "user", "content": followup_prompt}]},
+            requested_model="sarrera-auto",
+            tier_id="tier-premium",
+            litellm_models=MOCK_LITELLM_MODELS,
+            inv_hosts=MOCK_HOSTS,
+            session_id="thr_fresh_baseline",
+        )
+        self.assertEqual(r_baseline["selected_model"], "basic-coder")
+        self.assertFalse(r_baseline["kv_sticky_hit"])
+        self.assertEqual(r_baseline["headers"]["X-Sarrera-Router-KV-Sticky"], "miss")
+
+        # Turn 1 on thr_demo_kv_1: coding_complex selects premium-coder and records affinity
+        r1 = re_mod.route_inference_request(
+            body={"model": "sarrera-auto", "messages": [{"role": "user", "content": "Refactoriza este microservicio kubernetes asyncio"}]},
+            requested_model="sarrera-auto",
+            tier_id="tier-premium",
+            litellm_models=MOCK_LITELLM_MODELS,
+            inv_hosts=MOCK_HOSTS,
+            session_id="thr_demo_kv_1",
+        )
+        self.assertEqual(r1["selected_model"], "premium-coder")
+        self.assertFalse(r1["kv_sticky_hit"])
+
+        # Turn 2 on thr_demo_kv_1: follow-up sticks to premium-coder with KV-Sticky boost
+        r2 = re_mod.route_inference_request(
+            body={"model": "sarrera-auto", "messages": [{"role": "user", "content": followup_prompt}]},
+            requested_model="sarrera-auto",
+            tier_id="tier-premium",
+            litellm_models=MOCK_LITELLM_MODELS,
+            inv_hosts=MOCK_HOSTS,
+            session_id="thr_demo_kv_1",
+        )
+        self.assertEqual(r2["selected_model"], "premium-coder")
+        self.assertTrue(r2["kv_sticky_hit"])
+        self.assertEqual(r2["headers"]["X-Sarrera-Router-KV-Sticky"], "hit")
+        self.assertGreaterEqual(re_mod.ROUTER_COUNTERS["kv_sticky_hits"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

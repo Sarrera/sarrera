@@ -40,6 +40,8 @@ _CONFIG_LOCK = threading.RLock()
 _STATS_LOCK = threading.Lock()
 _RR_LOCK = threading.Lock()
 _RR_COUNTER = 0
+_AFFINITY_LOCK = threading.Lock()
+_SESSION_AFFINITY: Dict[str, Dict[str, Any]] = {}
 
 ROUTER_HISTORY: List[Dict[str, Any]] = []  # Ring buffer (last 100 decisions)
 ROUTER_COUNTERS: Dict[str, Any] = {
@@ -50,6 +52,7 @@ ROUTER_COUNTERS: Dict[str, Any] = {
     "heuristic_hits": 0,
     "llm_classifier_hits": 0,
     "llm_classifier_fallbacks": 0,
+    "kv_sticky_hits": 0,
     "total_latency_ms": 0.0,
     "by_category": {},
     "by_selected_model": {},
@@ -216,6 +219,9 @@ def build_default_router_config() -> Dict[str, Any]:
         "notify_client_on_route": True,
         "include_details_in_banner": True,
         "inject_langfuse_metadata": True,
+        "kv_sticky_routing": True,
+        "kv_sticky_ttl_sec": 300,
+        "kv_sticky_boost": 0.25,
         "llm_classifier": {
             "enabled": False,
             "endpoint_mode": "litellm",  # litellm | ollama
@@ -277,6 +283,15 @@ def _normalize_config(cfg: Dict[str, Any]) -> Dict[str, Any]:
     except Exception:
         llm_cfg["timeout_sec"] = 2.5
     merged["llm_classifier"] = llm_cfg
+    merged["kv_sticky_routing"] = bool(merged.get("kv_sticky_routing", True))
+    try:
+        merged["kv_sticky_ttl_sec"] = max(10, min(3600, int(merged.get("kv_sticky_ttl_sec", 300))))
+    except Exception:
+        merged["kv_sticky_ttl_sec"] = 300
+    try:
+        merged["kv_sticky_boost"] = round(max(0.0, min(0.6, float(merged.get("kv_sticky_boost", 0.25)))), 3)
+    except Exception:
+        merged["kv_sticky_boost"] = 0.25
 
     return merged
 
@@ -316,6 +331,8 @@ def apply_router_preset(preset_id: str) -> Dict[str, Any]:
 
 
 def clear_router_history(reset_counters: bool = False) -> Dict[str, Any]:
+    with _AFFINITY_LOCK:
+        _SESSION_AFFINITY.clear()
     with _STATS_LOCK:
         ROUTER_HISTORY.clear()
         if reset_counters:
@@ -326,6 +343,7 @@ def clear_router_history(reset_counters: bool = False) -> Dict[str, Any]:
             ROUTER_COUNTERS["heuristic_hits"] = 0
             ROUTER_COUNTERS["llm_classifier_hits"] = 0
             ROUTER_COUNTERS["llm_classifier_fallbacks"] = 0
+            ROUTER_COUNTERS["kv_sticky_hits"] = 0
             ROUTER_COUNTERS["total_latency_ms"] = 0.0
             ROUTER_COUNTERS["by_category"] = {}
             ROUTER_COUNTERS["by_selected_model"] = {}
@@ -886,6 +904,34 @@ def _compute_live_model_telemetry(
     }
 
 
+def _get_session_affinity(session_id: str, ttl_sec: int) -> Optional[Dict[str, Any]]:
+    sid = (session_id or "").strip()
+    if not sid:
+        return None
+    now = time.time()
+    with _AFFINITY_LOCK:
+        rec = _SESSION_AFFINITY.get(sid)
+        if not rec:
+            return None
+        if (now - float(rec.get("ts", 0.0))) > float(ttl_sec):
+            _SESSION_AFFINITY.pop(sid, None)
+            return None
+        return dict(rec)
+
+
+def _set_session_affinity(session_id: str, model: str, node: str) -> None:
+    sid = (session_id or "").strip()
+    if not sid or not model:
+        return
+    now = time.time()
+    with _AFFINITY_LOCK:
+        _SESSION_AFFINITY[sid] = {"model": model, "node": node, "ts": now}
+        if len(_SESSION_AFFINITY) > 1000:
+            oldest = sorted(_SESSION_AFFINITY.items(), key=lambda kv: float(kv[1].get("ts", 0.0)))[:200]
+            for k, _ in oldest:
+                _SESSION_AFFINITY.pop(k, None)
+
+
 def score_candidates(
     category: str,
     strategy: str,
@@ -897,6 +943,7 @@ def score_candidates(
     inv_hosts: List[Dict[str, Any]],
     active_requests: List[Dict[str, Any]],
     qos_config: Optional[Dict[str, Any]],
+    sticky_model: str = "",
 ) -> List[Dict[str, Any]]:
     """Scores and ranks all discovered models with full eligibility & breakdown."""
     global _RR_COUNTER
@@ -959,19 +1006,24 @@ def score_candidates(
         cost_norm = 1.0 - ((int(prof.get("cost_tier", 1)) - 1) / 2.0)  # 1->1.0, 2->0.5, 3->0.0
         speed_norm = float(prof.get("speed_score", 0.7))
         efficiency_score = (cost_norm * 0.6) + (speed_norm * 0.4)
+        sticky_boost = (
+            float(cfg.get("kv_sticky_boost", 0.25))
+            if (sticky_model and m_name == sticky_model and eligible and tele["free_slots"] > 0)
+            else 0.0
+        )
 
         if mode == "load_balance_only":
             # Pure health + free slot load balancing + warm tie-break + round-robin jitter
             rr_bonus = 0.02 if ((idx + rr_seed) % max(1, len(sorted_names)) == 0) else 0.0
-            total = (health_score * 0.70) + (warm_score * 0.18) + (speed_norm * 0.10) + rr_bonus
+            total = (health_score * 0.70) + (warm_score * 0.18) + (speed_norm * 0.10) + rr_bonus + sticky_boost
         elif strategy == "quality_first":
-            total = ((cap_score + cap_boost) * 0.72) + (health_score * 0.18) + (warm_score * 0.06) + (efficiency_score * 0.04)
+            total = ((cap_score + cap_boost) * 0.72) + (health_score * 0.18) + (warm_score * 0.06) + (efficiency_score * 0.04) + sticky_boost
         elif strategy == "cost_speed":
-            total = (efficiency_score * 0.48) + ((cap_score + cap_boost) * 0.27) + (health_score * 0.15) + (warm_score * 0.10)
+            total = (efficiency_score * 0.48) + ((cap_score + cap_boost) * 0.27) + (health_score * 0.15) + (warm_score * 0.10) + sticky_boost
         elif strategy == "vram_warm":
-            total = (warm_score * 0.45) + (health_score * 0.25) + ((cap_score + cap_boost) * 0.22) + (efficiency_score * 0.08)
+            total = (warm_score * 0.45) + (health_score * 0.25) + ((cap_score + cap_boost) * 0.22) + (efficiency_score * 0.08) + sticky_boost
         else:  # balanced
-            total = ((cap_score + cap_boost) * 0.56) + (health_score * 0.22) + (warm_score * 0.11) + (efficiency_score * 0.11)
+            total = ((cap_score + cap_boost) * 0.56) + (health_score * 0.22) + (warm_score * 0.11) + (efficiency_score * 0.11) + sticky_boost
 
         results.append({
             "model_name": m_name,
@@ -984,6 +1036,7 @@ def score_candidates(
             "score": round(total if eligible else -1.0, 4),
             "capability_score": round(cap_score, 2),
             "rule_boost": round(cap_boost, 2),
+            "sticky_boost": round(sticky_boost, 2),
             "health_score": round(health_score, 2),
             "warm_score": round(warm_score, 2),
             "efficiency_score": round(efficiency_score, 2),
@@ -1054,6 +1107,9 @@ def _record_router_event(res: Dict[str, Any], user_label: str, tier_id: str):
         if res.get("llm_fallback"):
             ROUTER_COUNTERS["llm_classifier_fallbacks"] += 1
 
+        if res.get("kv_sticky_hit"):
+            ROUTER_COUNTERS["kv_sticky_hits"] += 1
+
         ROUTER_COUNTERS["total_latency_ms"] += float(res.get("latency_ms", 0.0))
 
         cat = res.get("category") or "none"
@@ -1080,6 +1136,7 @@ def _record_router_event(res: Dict[str, Any], user_label: str, tier_id: str):
             "confidence": res.get("confidence", 0.0),
             "best_node_name": res.get("best_node_name", ""),
             "is_vram_warm": bool(res.get("is_vram_warm", False)),
+            "kv_sticky_hit": bool(res.get("kv_sticky_hit", False)),
             "latency_ms": res.get("latency_ms", 0.0),
             "reason": res.get("reason", ""),
         })
@@ -1107,6 +1164,7 @@ def route_inference_request(
     override_mode: Optional[str] = None,
     override_strategy: Optional[str] = None,
     force_llm_classifier: Optional[bool] = None,
+    session_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Evaluates an incoming inference request and decides the optimal target model.
@@ -1144,6 +1202,7 @@ def route_inference_request(
             "X-Sarrera-Router-Classifier": _ascii_header_value(res["classifier"]),
             "X-Sarrera-Router-Confidence": _ascii_header_value(str(res["confidence"])),
             "X-Sarrera-Router-Node": _ascii_header_value(res["best_node_name"]),
+            "X-Sarrera-Router-KV-Sticky": "hit" if res.get("kv_sticky_hit") else "miss",
             "X-Sarrera-Router-Reason": _ascii_header_value(res["reason"]),
         }
         if cfg.get("inject_langfuse_metadata", True):
@@ -1158,6 +1217,7 @@ def route_inference_request(
                 "confidence": res["confidence"],
                 "best_node_name": res["best_node_name"],
                 "is_vram_warm": res["is_vram_warm"],
+                "kv_sticky_hit": bool(res.get("kv_sticky_hit", False)),
                 "latency_ms": res["latency_ms"],
             }
         else:
@@ -1287,7 +1347,13 @@ def route_inference_request(
                     llm_fallback = True
                     cls_signals.append(f"llm_fallback:{llm_err}")
 
-    # 6. Score candidates and select best eligible model
+    # 6. Score candidates and select best eligible model (with optional KV-cache sticky session affinity)
+    kv_sticky_enabled = bool(cfg.get("kv_sticky_routing", True))
+    kv_ttl = int(cfg.get("kv_sticky_ttl_sec", 300))
+    sid = (session_id or "").strip()
+    aff = _get_session_affinity(sid, kv_ttl) if (kv_sticky_enabled and sid) else None
+    sticky_model = str(aff.get("model") or "") if aff else ""
+
     candidates = score_candidates(
         category=category,
         strategy=strategy,
@@ -1299,19 +1365,24 @@ def route_inference_request(
         inv_hosts=inv_hosts,
         active_requests=active_requests,
         qos_config=qos_config,
+        sticky_model=sticky_model,
     )
 
     eligible_list = [c for c in candidates if c["eligible"]]
+    kv_sticky_hit = False
     if eligible_list:
         winner = eligible_list[0]
         selected_model = winner["model_name"]
         best_node_name = winner["best_node_name"]
         is_vram_warm = winner["is_vram_warm"]
+        kv_sticky_hit = bool(sticky_model and selected_model == sticky_model)
         reason = (
             f"Load-balanced to {selected_model} on {best_node_name} (score={winner['score']})"
             if mode == "load_balance_only"
             else f"Category={category} ({classifier_used}, conf={confidence}) -> {selected_model} via {strategy} (score={winner['score']})"
         )
+        if kv_sticky_hit:
+            reason += " [KV-Sticky]"
     else:
         # No fully eligible model; pick best allowed fallback if possible
         allowed_set = set(str(m).strip() for m in (allowed_models or []) if str(m).strip())
@@ -1322,6 +1393,9 @@ def route_inference_request(
         best_node_name = "fallback"
         is_vram_warm = False
         reason = f"No healthy/eligible candidate matched; fallback to {selected_model}"
+
+    if kv_sticky_enabled and sid and selected_model:
+        _set_session_affinity(sid, selected_model, best_node_name)
 
     decision = "load_balanced" if mode == "load_balance_only" else "routed"
     return _finalize({
@@ -1337,6 +1411,7 @@ def route_inference_request(
         "confidence": confidence,
         "signals": cls_signals,
         "llm_fallback": llm_fallback,
+        "kv_sticky_hit": kv_sticky_hit,
         "reason": reason,
         "best_node_name": best_node_name,
         "is_vram_warm": is_vram_warm,
