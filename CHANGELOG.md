@@ -4,6 +4,16 @@ This document mirrors the official [Sarrera Documentation Changelog](docs/operat
 
 ---
 
+## [v1.12.1] — 2026-12-16
+
+### 📚 Documentation & Examples (PATCH)
+* **Sovereign Agent Substrate Practical Examples & Repository Documentation**:
+  * Expanded [docs/governance-rbac/agent-substrate.md](docs/governance-rbac/agent-substrate.md) with 7 step-by-step cURL & Python SDK examples (OpenAI `/v1/chat/completions`, custom agents with budgets, Human-in-the-Loop `DurableApproval` pause/resume + SSE streaming, collaborative artifacts `HTTP 409 Conflict`, outline-first documents, SSRF-hardened MCP connectors, and scheduled tasks + GDPR Art. 17 memory erasure) plus the complete endpoint reference table.
+  * Added the runnable end-to-end walkthrough [`examples/agent_substrate_quickstart.py`](examples/agent_substrate_quickstart.py) supporting both zero-infrastructure `--local` verification and live `--base-url` Sarrera clusters.
+  * Updated `README.md`, `docs/index.md`, `docs/README.md`, and `spec/SPEC-architecture.md` with `ai-agents` (`v1.12.0+`), `Smart Model Router`, and `SPEC-004`.
+
+---
+
 ## [v1.12.0] — 2026-12-16
 
 ### 🤖 Enhancements & New Features (MINOR)

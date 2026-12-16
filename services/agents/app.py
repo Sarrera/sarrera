@@ -106,7 +106,7 @@ class AgentsHandler(BaseHTTPRequestHandler):
                 return self._send_json(200, {
                     "status": "ok",
                     "service": "sarrera-agents",
-                    "version": "1.12.0",
+                    "version": "1.12.1",
                     "zero_bypass": True,
                     "stats": st["stats"],
                 })

@@ -113795,7 +113795,7 @@ this.a.c.W(t.q).f.bl(B.aaT)},
 $S:0}
 A.zx.prototype={
 k7(a,b){var s,r=null,q=b.bn($.bbe(),t.eM),p=A.V(16),o=A.as($.c.r.P(0.3),1),n=$.c.r.P(0.2),m=A.V(6),l=A.as($.c.w.P(0.4),1)
-m=A.Z(r,A.eu(!1,r,!0,A.f("SARRERA EDGE GATEWAY v1.12.0",r,r,r,A.o(r,r,$.c.w,r,r,r,r,r,r,r,r,11,r,r,B.m,r,r,!0,r,0.05,r,r,r,r,r,r),r,r),r,!0,r,r,r,r,r,r,r,r,r,r,new A.ah1(),r,r,r,r,r,r,r),B.j,r,r,new A.a_(n,r,l,m,r,r,B.l),r,r,r,r,B.e4,r,r,r)
+m=A.Z(r,A.eu(!1,r,!0,A.f("SARRERA EDGE GATEWAY v1.12.1",r,r,r,A.o(r,r,$.c.w,r,r,r,r,r,r,r,r,11,r,r,B.m,r,r,!0,r,0.05,r,r,r,r,r,r),r,r),r,!0,r,r,r,r,r,r,r,r,r,r,new A.ah1(),r,r,r,r,r,r,r),B.j,r,r,new A.a_(n,r,l,m,r,r,B.l),r,r,r,r,B.e4,r,r,r)
 l=$.c.z
 n=t.p
 l=A.E(A.a([m,B.K,A.Z(r,r,B.j,r,r,new A.a_(l,r,r,r,r,r,B.dB),r,8,r,r,r,r,r,8),B.bh,A.f("All Microservices Healthy",r,r,r,A.o(r,r,l,r,r,r,r,r,r,r,r,12,r,r,B.ay,r,r,!0,r,r,r,r,r,r,r,r),r,r)],n),B.i,B.h,B.e,0,r)
@@ -113926,7 +113926,7 @@ g=$.c.r.P(0.15)
 f=A.V(4)
 e=A.as($.c.r.P(0.3),1)
 d=t.p
-f=A.S(A.a([i,A.E(A.a([h,B.W,A.eu(!1,a2,!0,A.Z(a2,A.f("v1.12.0",a2,a2,a2,A.o(a2,a2,$.c.y,a2,a2,a2,a2,a2,a2,a2,a2,9,a2,a2,B.m,a2,a2,!0,a2,a2,a2,a2,a2,a2,a2,a2),a2,a2),B.j,a2,a2,new A.a_(g,a2,e,f,a2,a2,B.l),a2,a2,a2,a2,B.nm,a2,a2,a2),a2,!0,a2,a2,a2,a2,a2,a2,a2,a2,a2,a2,new A.ahF(),a2,a2,a2,a2,a2,a2,a2)],d),B.i,B.h,B.e,0,a2)],d),B.k,a2,B.h,B.e)
+f=A.S(A.a([i,A.E(A.a([h,B.W,A.eu(!1,a2,!0,A.Z(a2,A.f("v1.12.1",a2,a2,a2,A.o(a2,a2,$.c.y,a2,a2,a2,a2,a2,a2,a2,a2,9,a2,a2,B.m,a2,a2,!0,a2,a2,a2,a2,a2,a2,a2,a2),a2,a2),B.j,a2,a2,new A.a_(g,a2,e,f,a2,a2,B.l),a2,a2,a2,a2,B.nm,a2,a2,a2),a2,!0,a2,a2,a2,a2,a2,a2,a2,a2,a2,a2,new A.ahF(),a2,a2,a2,a2,a2,a2,a2)],d),B.i,B.h,B.e,0,a2)],d),B.k,a2,B.h,B.e)
 i=a7.fy
 h=i?B.e9:B.ct
 g=$.c
@@ -115885,7 +115885,7 @@ gjS(){var s=B.wc.gl9(window.location)
 if(s.length!==0&&!B.d.n(s,"localhost"))return s+"/v1"
 return"https://sarrera.local/v1"},
 J(a){var s,r,q,p,o=this,n=null,m="assets/sarrera-icon.png",l=o.gaG().bn($.Ex(),t.Uf),k=$.c,j=A.Af(m,new A.aQB(),32,32),i=A.f("Enterprise Local AI Gateway",n,n,n,A.o(n,n,k.ch,n,n,n,n,n,n,n,n,10,n,n,n,n,n,!0,n,n,n,n,n,n,n,n),n,n),h=A.V(4),g=$.c.r.P(0.15),f=A.V(4),e=A.as($.c.r.P(0.3),1),d=t.p
-f=A.E(A.a([j,B.ao,A.S(A.a([B.ak_,A.E(A.a([i,B.W,A.eu(!1,h,!0,A.Z(n,A.f("v1.12.0",n,n,n,A.o(n,n,$.c.y,n,n,n,n,n,n,n,n,9,n,n,B.m,n,n,!0,n,n,n,n,n,n,n,n),n,n),B.j,n,n,new A.a_(g,n,e,f,n,n,B.l),n,n,n,n,B.nm,n,n,n),n,!0,n,n,n,n,n,n,n,n,n,n,new A.aQC(),n,n,n,n,n,n,n)],d),B.i,B.h,B.e,0,n)],d),B.k,n,B.h,B.e)],d),B.i,B.h,B.e,0,n)
+f=A.E(A.a([j,B.ao,A.S(A.a([B.ak_,A.E(A.a([i,B.W,A.eu(!1,h,!0,A.Z(n,A.f("v1.12.1",n,n,n,A.o(n,n,$.c.y,n,n,n,n,n,n,n,n,9,n,n,B.m,n,n,!0,n,n,n,n,n,n,n,n),n,n),B.j,n,n,new A.a_(g,n,e,f,n,n,B.l),n,n,n,n,B.nm,n,n,n),n,!0,n,n,n,n,n,n,n,n,n,n,new A.aQC(),n,n,n,n,n,n,n)],d),B.i,B.h,B.e,0,n)],d),B.k,n,B.h,B.e)],d),B.i,B.h,B.e,0,n)
 f=A.S7(A.a([A.cK(A.f(l.aQ("landing.chat"),n,n,n,A.o(n,n,$.c.ay,n,n,n,n,n,n,n,n,13,n,n,n,n,n,!0,n,n,n,n,n,n,n,n),n,n),new A.aQD(),n),A.cK(A.f(l.aQ("landing.docs"),n,n,n,A.o(n,n,$.c.ay,n,n,n,n,n,n,n,n,13,n,n,n,n,n,!0,n,n,n,n,n,n,n,n),n,n),new A.aQI(),n),A.ch(n,n,A.ac(B.eN,$.c.ay,n,20),n,B.amA,new A.aQJ(a),n,n,l.aQ("topbar.settings_tooltip"),n),B.W,A.c6(B.vA,A.f(l.aQ("landing.signin"),n,n,n,n,n,n),new A.aQK(a),A.mb(n,n,n,n,n,n,n,n,n,n,n,n,B.Qw,n,n,n,n,n,n,n)),B.aO],d),!0,k.d,0,n,n,f)
 e=$.c
 e=A.a([e.CW,e.cx],t.t_)
@@ -115919,7 +115919,7 @@ h=A.f("Sarrera Edge Gateway",n,n,n,A.o(n,n,e.ay,n,n,n,n,n,n,n,n,12,n,n,B.m,n,n,!
 r=$.c
 q=A.V(4)
 p=A.as(r.f,1)
-return A.JQ(f,k.c,A.dm(A.S(A.a([j,i,s,B.hc,A.Z(n,A.dQ(new A.fZ(B.Jc,A.E(A.a([A.E(A.a([g,B.W,h,B.W,A.eu(!1,n,!0,A.Z(n,A.f("v1.12.0",n,n,n,A.o(n,n,r.ch,n,n,n,n,n,"monospace",n,n,10,n,n,n,n,n,!0,n,n,n,n,n,n,n,n),n,n),B.j,n,n,new A.a_(r.e,n,p,q,n,n,B.l),n,n,n,n,B.cC,n,n,n),n,!0,n,n,n,n,n,n,n,n,n,n,new A.aQE(),n,n,n,n,n,n,n)],d),B.i,B.h,B.e,0,n),A.E(A.a([A.cK(A.f("GitHub Pages Docs",n,n,n,A.o(n,n,$.c.ch,n,n,n,n,n,n,n,n,12,n,n,n,n,n,!0,n,n,n,n,n,n,n,n),n,n),new A.aQF(),n),B.W,A.cK(A.f("Changelog (SemVer)",n,n,n,A.o(n,n,$.c.ch,n,n,n,n,n,n,n,n,12,n,n,n,n,n,!0,n,n,n,n,n,n,n,n),n,n),new A.aQG(),n),B.W,A.cK(A.f("GitHub Repo",n,n,n,A.o(n,n,$.c.ch,n,n,n,n,n,n,n,n,12,n,n,n,n,n,!0,n,n,n,n,n,n,n,n),n,n),new A.aQH(),n)],d),B.i,B.h,B.e,0,n)],d),B.i,B.J,B.e,0,n),n),n,n),B.j,n,n,new A.a_(n,n,new A.db(new A.aN(e.f,1,B.D,-1),B.C,B.C,B.C),n,n,n,B.l),n,n,n,n,B.QL,n,n,1/0)],d),B.i,n,B.h,B.e),n,B.a4))},
+return A.JQ(f,k.c,A.dm(A.S(A.a([j,i,s,B.hc,A.Z(n,A.dQ(new A.fZ(B.Jc,A.E(A.a([A.E(A.a([g,B.W,h,B.W,A.eu(!1,n,!0,A.Z(n,A.f("v1.12.1",n,n,n,A.o(n,n,r.ch,n,n,n,n,n,"monospace",n,n,10,n,n,n,n,n,!0,n,n,n,n,n,n,n,n),n,n),B.j,n,n,new A.a_(r.e,n,p,q,n,n,B.l),n,n,n,n,B.cC,n,n,n),n,!0,n,n,n,n,n,n,n,n,n,n,new A.aQE(),n,n,n,n,n,n,n)],d),B.i,B.h,B.e,0,n),A.E(A.a([A.cK(A.f("GitHub Pages Docs",n,n,n,A.o(n,n,$.c.ch,n,n,n,n,n,n,n,n,12,n,n,n,n,n,!0,n,n,n,n,n,n,n,n),n,n),new A.aQF(),n),B.W,A.cK(A.f("Changelog (SemVer)",n,n,n,A.o(n,n,$.c.ch,n,n,n,n,n,n,n,n,12,n,n,n,n,n,!0,n,n,n,n,n,n,n,n),n,n),new A.aQG(),n),B.W,A.cK(A.f("GitHub Repo",n,n,n,A.o(n,n,$.c.ch,n,n,n,n,n,n,n,n,12,n,n,n,n,n,!0,n,n,n,n,n,n,n,n),n,n),new A.aQH(),n)],d),B.i,B.h,B.e,0,n)],d),B.i,B.J,B.e,0,n),n),n,n),B.j,n,n,new A.a_(n,n,new A.db(new A.aN(e.f,1,B.D,-1),B.C,B.C,B.C),n,n,n,B.l),n,n,n,n,B.QL,n,n,1/0)],d),B.i,n,B.h,B.e),n,B.a4))},
 uo(a,b,c){var s=null,r=this.w===a,q=A.V(8),p=r?$.c.r.P(0.15):B.F,o=A.V(8),n=A.as(r?$.c.r:B.F,1),m=$.c,l=A.ac(c,r?m.w:m.ch,s,16),k=r?B.m:B.ax
 return A.eu(!1,q,!0,A.Z(s,A.E(A.a([l,B.W,A.f(b,s,s,s,A.o(s,s,r?m.ax:m.ay,s,s,s,s,s,s,s,s,13,s,s,k,s,s,!0,s,s,s,s,s,s,s,s),s,s)],t.p),B.i,B.h,B.Y,0,s),B.j,s,s,new A.a_(p,s,n,o,s,s,B.l),s,s,s,s,B.QA,s,s,s),s,!0,s,s,s,s,s,s,s,s,s,s,new A.aQA(this,a),s,s,s,s,s,s,s)},
 apH(){switch(this.w){case 0:return"VS Code \xb7 Continue Extension (~/.continue/config.yaml)"
@@ -119157,7 +119157,7 @@ p=$.c.r.P(0.15)
 o=A.V(4)
 n=A.as($.c.r.P(0.3),1)
 m=t.p
-o=A.E(A.a([s,B.K,A.a8(A.S(A.a([A.E(A.a([new A.jv(1,B.dh,r,c5),B.bh,A.eu(!1,q,!0,A.Z(c5,A.f("v1.12.0",c5,c5,c5,A.o(c5,c5,$.c.y,c5,c5,c5,c5,c5,c5,c5,c5,9,c5,c5,B.m,c5,c5,!0,c5,c5,c5,c5,c5,c5,c5,c5),c5,c5),B.j,c5,c5,new A.a_(p,c5,n,o,c5,c5,B.l),c5,c5,c5,c5,B.nm,c5,c5,c5),c5,!0,c5,c5,c5,c5,c5,c5,c5,c5,c5,c5,new A.aGN(),c5,c5,c5,c5,c5,c5,c5)],m),B.i,B.h,B.e,0,c5),A.f(d5.aQ("brand.subtitle"),c5,B.aK,c5,A.o(c5,c5,$.c.ch,c5,c5,c5,c5,c5,c5,c5,c5,11,c5,c5,c5,c5,c5,!0,c5,c5,c5,c5,c5,c5,c5,c5),c5,c5)],m),B.k,c5,B.h,B.e),1)],m),B.i,B.h,B.e,0,c5)
+o=A.E(A.a([s,B.K,A.a8(A.S(A.a([A.E(A.a([new A.jv(1,B.dh,r,c5),B.bh,A.eu(!1,q,!0,A.Z(c5,A.f("v1.12.1",c5,c5,c5,A.o(c5,c5,$.c.y,c5,c5,c5,c5,c5,c5,c5,c5,9,c5,c5,B.m,c5,c5,!0,c5,c5,c5,c5,c5,c5,c5,c5),c5,c5),B.j,c5,c5,new A.a_(p,c5,n,o,c5,c5,B.l),c5,c5,c5,c5,B.nm,c5,c5,c5),c5,!0,c5,c5,c5,c5,c5,c5,c5,c5,c5,c5,new A.aGN(),c5,c5,c5,c5,c5,c5,c5)],m),B.i,B.h,B.e,0,c5),A.f(d5.aQ("brand.subtitle"),c5,B.aK,c5,A.o(c5,c5,$.c.ch,c5,c5,c5,c5,c5,c5,c5,c5,11,c5,c5,c5,c5,c5,!0,c5,c5,c5,c5,c5,c5,c5,c5),c5,c5)],m),B.k,c5,B.h,B.e),1)],m),B.i,B.h,B.e,0,c5)
 n=A.hN($.c.f,1)
 p=d5.aQ("nav.overview")
 s=d1==="/admin"||d1==="/admin/"

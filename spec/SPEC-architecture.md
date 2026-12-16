@@ -53,9 +53,13 @@ The project utilizes the visual identifier defined in `assets/logo.svg` and `ass
 | **langfuse** | `ghcr.io/langfuse/langfuse:latest` | 3000 | None (via Caddy) | Tracing, prompt audit, tokens & latency metrics |
 | **postgres** | `postgres:16-alpine` | 5432 | None | Persistent storage for LiteLLM & Langfuse |
 | **minio** | `minio/minio:latest` | 9000, 9001 | None | S3-compatible backend for Langfuse trace objects |
+| **auth** | `cloudresources/sarrera-auth` | 8002 | None (via Caddy) | Perimeter `forward_auth`, TOTP MFA, Multi-LDAP, SSO & SIEM `CEF:0` |
+| **discovery** | `cloudresources/sarrera-discovery` | 8001 | None (via Caddy) | Guardrails DLP, Smart Model Router, QoS Queue & Prometheus HTTP SD |
+| **agents** | `cloudresources/sarrera-agents` | 8003 | None (via Caddy) | Sovereign Agent Substrate (Effect Journal, HITL Approvals, Artifacts) |
 
 ## Routing in Caddy (`config/Caddyfile`)
 - `https://ai.company.local/` -> `open-webui:8080` (Web UI portal)
 - `https://ai.company.local/v1/*` -> `litellm:4000/v1/*` (OpenAI-compatible inference API for IDEs)
 - `https://ai.company.local/admin/litellm/*` -> `litellm:4000/*` (LiteLLM management dashboard)
 - `https://ai.company.local/admin/audit/*` -> `langfuse:3000/*` (Langfuse observability & audit dashboard)
+- `https://ai.company.local/admin/agents/*` & `https://agents.company.local/*` -> `agents:8003/*` (Sovereign Agent Substrate protected by `ai-auth forward_auth`)

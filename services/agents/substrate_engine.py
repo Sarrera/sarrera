@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 
 logger = logging.getLogger("sarrera.agents")
 
-VERSION = "1.12.0"
+VERSION = "1.12.1"
 
 AGENTS_DB_PATH = os.environ.get("AGENTS_DB_PATH", "/data/sarrera_agents.db")
 INFERENCE_BASE_URL = os.environ.get("INFERENCE_BASE_URL", "http://discovery:8001/v1").rstrip("/")

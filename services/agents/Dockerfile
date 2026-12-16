@@ -3,7 +3,7 @@ FROM python:3.12-alpine
 LABEL org.opencontainers.image.title="Sarrera Agent Substrate Service" \
       org.opencontainers.image.description="Durable Agent Runtime, Effect Journal, Human Approvals & Versioned Artifacts for Sarrera" \
       org.opencontainers.image.vendor="CloudResources" \
-      org.opencontainers.image.version="1.12.0"
+      org.opencontainers.image.version="1.12.1"
 
 RUN adduser -D -u 10001 sarrera && mkdir -p /data && chown -R sarrera:sarrera /data
 

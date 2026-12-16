@@ -280,7 +280,7 @@ class AgentSubstrateTests(unittest.TestCase):
             with urllib.request.urlopen(f"{base}/health", timeout=5) as r:
                 health = json.loads(r.read().decode("utf-8"))
                 self.assertEqual(health["status"], "ok")
-                self.assertEqual(health["version"], "1.12.0")
+                self.assertEqual(health["version"], engine.VERSION)
 
             with urllib.request.urlopen(f"{base}/v1/models", timeout=5) as r:
                 models = json.loads(r.read().decode("utf-8"))

@@ -24,7 +24,7 @@ services:
   # REVERSE PROXY & TLS TERMINATION (Caddy + Sarrera Portal)
   # ============================================================================
   caddy:
-    image: cloudresources/sarrera-portal:1.12.0
+    image: cloudresources/sarrera-portal:1.12.1
     build:
       context: .
       dockerfile: Dockerfile
@@ -59,7 +59,7 @@ services:
   # LiteLLM or AD/LDAP, verifies TOTP server-side, and aggregates Langfuse tokens.
   # ============================================================================
   auth:
-    image: cloudresources/sarrera-auth:1.12.0
+    image: cloudresources/sarrera-auth:1.12.1
     build:
       context: ./services/auth
       dockerfile: Dockerfile
@@ -265,7 +265,7 @@ services:
   # Automatically queries LiteLLM and dynamically provides compute node targets
   # ============================================================================
   discovery:
-    image: cloudresources/sarrera-discovery:1.12.0
+    image: cloudresources/sarrera-discovery:1.12.1
     build:
       context: ./services/discovery
       dockerfile: Dockerfile
@@ -322,7 +322,7 @@ services:
   # SARRERA AGENT SUBSTRATE SERVICE (Durable Runs, Approvals & Artifacts)
   # ============================================================================
   agents:
-    image: cloudresources/sarrera-agents:1.12.0
+    image: cloudresources/sarrera-agents:1.12.1
     build:
       context: ./services/agents
       dockerfile: Dockerfile

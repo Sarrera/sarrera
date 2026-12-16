@@ -43,6 +43,9 @@ It centralizes access to Large Language Models (hosted locally on Ollama, vLLM, 
 11. **Real-Time Capacity, Priority Queue & QoS Saturation Engine** *(v1.7.0+)*: Multi-threaded inference slot gatekeeper per compute node and subscription tier (`Premium > Standard > Basic`) with 4 selectable saturation policies (`queue_notify` SSE live queue updates, `overflow_fallback`, `queue_silent`, `fast_reject_429`) and a live burst simulator.
 12. **EU Regulatory Compliance & SHA-256 SIEM Governance** *(v1.8.0+)*: Technical enforcement and live auditing for **NIS2**, **DORA**, **CRA** (CycloneDX 1.5 SBOM), **RGPD Art. 32 & 33**, **EUCS**, **ISO 27001**, and **ENS ALTA**, with tamper-evident SHA-256 hash-chained **SIEM `CEF:0`** logging, 24h/72h NIS2 incident workflows, and encrypted 3-2-1 backups (`scripts/backup-drp.sh`).
 13. **Pre-Inference Guardrails & Prompt DLP Engine** *(v1.9.0+)*: Zero-bypass pre-inference DLP & LLM security gatekeeper covering IDEs and Open WebUI with **23 built-in detectors** (Spanish DNI/NIE/CIF/NSS, IBAN MOD-97, Luhn cards, cloud/code secrets, **Cloudflare Zero Trust DLP Predefined Profiles**, and **Cloudflare AI Gateway Guardrails `P1` + `S1–S14`**), strict **Global Override > User > Group** policy precedence, `block` / `redact` / `audit` enforcement, an interactive **Rule Editor** with 1-click Cloudflare presets, JSON Import/Export, Live DLP Playground, and automatic SIEM SHA-256 reporting.
+14. **Smart Model Router** *(v1.10.0+)*: In-process intent classification across **7 categories** (`vision_multimodal`, `tool_calling`, `coding_complex`, `reasoning_math`, `coding_simple`, `long_context`, `general_chat`) with `auto_only` (`sarrera-auto`), `override`, and `load_balance_only` modes, optional local Mini-LLM disambiguation, and live VRAM/slot scoring.
+15. **Multi-Theme & 4-Language Portal** *(v1.11.0+)*: Live switching across **5 visual themes** (Dark, Light, System, Midnight Ocean, High Contrast AAA) and **4 languages** (`es`, `en`, `eu`, `ca`).
+16. **Sovereign Agent Substrate (`ai-agents`)** *(v1.12.0+)*: Zero-dependency, non-root (`USER sarrera`) durable ReAct runtime with SHA-256 **Effect Journal** (at-most-once replay), `ToolRisk` tiers + **Human-in-the-Loop (`DurableApproval`)** gates, collaborative versioned artifacts (`HTTP 409`), outline-first documents, SSRF-hardened MCP connectors, scheduled tasks, GDPR Art. 17 memory erasure, and OpenAI-compatible `agent/<slug>` endpoints routed 100% through `ai-discovery:8001/v1`.
 
 ---
 
@@ -102,12 +105,19 @@ sarrera/
 │   ├── init-dbs.sql                      # Multi-database PostgreSQL bootstrap script
 │   └── vscode-continue-config.sample.json# Sample configuration for VS Code Continue
 ├── services/
+│   ├── agents/
+│   │   ├── app.py                        # Sovereign Agent Substrate HTTP/SSE & OpenAI /v1/models wrapper
+│   │   ├── substrate_engine.py           # Durable ReAct Engine, Effect Journal, HITL Approvals & Artifacts
+│   │   └── test_agents.py                # Unit & integration tests for substrate workflows
 │   ├── auth/
 │   │   └── app.py                        # Perimeter Auth, TOTP MFA, Multi-LDAP, RBAC & SSO Bridge
 │   └── discovery/
 │       ├── app.py                        # Dynamic Prometheus HTTP SD, QoS Gatekeeper & Host/Model Inventory
 │       ├── guardrails_engine.py          # Pre-Inference Guardrails & Prompt DLP Engine (Cloudflare + Spain/EU)
+│       ├── router_engine.py              # Smart Model Router (Hybrid Intent Classifier & VRAM Scoring)
 │       └── test_guardrails.py            # Unit tests for checksums, precedence & Cloudflare DLP rules
+├── examples/
+│   └── agent_substrate_quickstart.py     # Runnable E2E Agent Substrate walkthrough (--local or live)
 ├── frontend/                             # Flutter Web Governance & Telemetry Portal
 ├── scripts/
 │   ├── bootstrap-tiers.sh                # CLI script to initialize tiers in LiteLLM
@@ -190,6 +200,9 @@ The complete enterprise operations manual, API reference, governance guides, and
 - [🚀 Quickstart Guide](docs/getting-started/quickstart.md)
 - [🏗️ System Architecture](docs/getting-started/architecture.md)
 - [🛡️ Subscription Tiers & Quotas](docs/governance-rbac/tiers-and-quotas.md)
+- [🤖 Sovereign Agent Substrate](docs/governance-rbac/agent-substrate.md) *(v1.12.0+)*
+- [🧭 Smart Model Router](docs/governance-rbac/smart-model-router.md) *(v1.10.0+)*
+- [🧱 Guardrails & Prompt DLP](docs/governance-rbac/guardrails-dlp.md) *(v1.9.0+)*
 - [📊 Langfuse Observability & Telemetry](docs/observability/langfuse.md)
 - [📈 Prometheus Hardware Telemetry](docs/observability/prometheus-telemetry.md) *(v1.3.0+)*
 - [🔐 Multi-Factor Authentication](docs/governance-rbac/mfa.md) *(v1.3.0+)*
@@ -216,5 +229,6 @@ For formal design documents crafted for Google Antigravity:
 - [SPEC-001: General Architecture and Network Topology](spec/SPEC-architecture.md)
 - [SPEC-002: Infrastructure and Inference Nodes](spec/SPEC-infra.md)
 - [SPEC-003: Governance, Tiers, and Auditing](spec/SPEC-governance-rbac.md)
+- [SPEC-004: Sovereign Agent Substrate](spec/SPEC-agent-substrate.md)
 - [Task Execution Plan](spec/tasks.md)
 
