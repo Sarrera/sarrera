@@ -12,6 +12,7 @@ import '../../features/nodes/domain/node_model.dart';
 import '../../features/nodes/data/node_repository.dart';
 import '../../features/guardrails/data/guardrails_repository.dart';
 import '../../features/router/data/router_repository.dart';
+import '../../features/agents/data/agents_repository.dart';
 
 enum UserRole { guest, developer, admin }
 
@@ -1407,6 +1408,41 @@ class RouterStatusNotifier extends AsyncNotifier<Map<String, dynamic>> {
     } else {
       await silentRefresh();
     }
+  }
+}
+
+// --- AGENT SUBSTRATE STATE ---
+final agentsRepositoryProvider = Provider<AgentsRepository>((ref) {
+  return AgentsRepository();
+});
+
+final agentsStatusProvider =
+    AsyncNotifierProvider<AgentsStatusNotifier, Map<String, dynamic>>(() {
+  return AgentsStatusNotifier();
+});
+
+class AgentsStatusNotifier extends AsyncNotifier<Map<String, dynamic>> {
+  @override
+  Future<Map<String, dynamic>> build() async {
+    final auth = ref.watch(authProvider);
+    if (!auth.isAuthenticated) {
+      return const {};
+    }
+    return ref.watch(agentsRepositoryProvider).getStatus();
+  }
+
+  Future<void> refresh() async {
+    state = const AsyncValue.loading();
+    state = await AsyncValue.guard(() => ref.read(agentsRepositoryProvider).getStatus());
+  }
+
+  Future<void> silentRefresh() async {
+    try {
+      final data = await ref.read(agentsRepositoryProvider).getStatus();
+      if (data.isNotEmpty) {
+        state = AsyncValue.data(data);
+      }
+    } catch (_) {}
   }
 }
 

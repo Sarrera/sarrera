@@ -35,12 +35,19 @@ rm -f frontend/pubspec.yaml.bak
 sed -i.bak -E "s/static const String appVersion = 'v[0-9]+\.[0-9]+\.[0-9]+';/static const String appVersion = '${TAG_VER}';/" frontend/lib/core/constants/api_constants.dart
 rm -f frontend/lib/core/constants/api_constants.dart.bak
 
-# 3. services/discovery/app.py
+# 3. services/discovery/app.py & services/agents/{app.py,substrate_engine.py}
 sed -i.bak -E "s/\"version\": \"[0-9]+\.[0-9]+\.[0-9]+\"/\"version\": \"${RAW_VER}\"/" services/discovery/app.py
 rm -f services/discovery/app.py.bak
+for ag in services/agents/app.py services/agents/substrate_engine.py; do
+  if [ -f "$ag" ]; then
+    sed -i.bak -E "s/\"version\": \"[0-9]+\.[0-9]+\.[0-9]+\"/\"version\": \"${RAW_VER}\"/" "$ag"
+    sed -i.bak -E "s/^VERSION = \"[0-9]+\.[0-9]+\.[0-9]+\"/VERSION = \"${RAW_VER}\"/" "$ag"
+    rm -f "${ag}.bak"
+  fi
+done
 
 # 4. Dockerfiles & deploy-multipass.sh
-for df in services/auth/Dockerfile services/discovery/Dockerfile; do
+for df in services/auth/Dockerfile services/discovery/Dockerfile services/agents/Dockerfile; do
   if [ -f "$df" ]; then
     sed -i.bak -E "s/org\.opencontainers\.image\.version=\"[0-9]+\.[0-9]+\.[0-9]+\"/org.opencontainers.image.version=\"${RAW_VER}\"/" "$df"
     rm -f "${df}.bak"
@@ -48,7 +55,7 @@ for df in services/auth/Dockerfile services/discovery/Dockerfile; do
 done
 
 if [ -f docker-compose.yml ]; then
-  sed -i.bak -E "s#(cloudresources/sarrera-(portal|auth|discovery)):[0-9]+\.[0-9]+\.[0-9]+#\1:${RAW_VER}#g" docker-compose.yml
+  sed -i.bak -E "s#(cloudresources/sarrera-(portal|auth|discovery|agents)):[0-9]+\.[0-9]+\.[0-9]+#\1:${RAW_VER}#g" docker-compose.yml
   rm -f docker-compose.yml.bak
 fi
 

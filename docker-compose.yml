@@ -17,13 +17,14 @@ volumes:
   prometheus_data:
   auth_data:
   discovery_data:
+  agents_data:
 
 services:
   # ============================================================================
   # REVERSE PROXY & TLS TERMINATION (Caddy + Sarrera Portal)
   # ============================================================================
   caddy:
-    image: cloudresources/sarrera-portal:1.11.0
+    image: cloudresources/sarrera-portal:1.12.0
     build:
       context: .
       dockerfile: Dockerfile
@@ -48,6 +49,7 @@ services:
       - open-webui
       - langfuse
       - minio
+      - agents
     networks:
       - ai-backend
 
@@ -57,7 +59,7 @@ services:
   # LiteLLM or AD/LDAP, verifies TOTP server-side, and aggregates Langfuse tokens.
   # ============================================================================
   auth:
-    image: cloudresources/sarrera-auth:1.11.0
+    image: cloudresources/sarrera-auth:1.12.0
     build:
       context: ./services/auth
       dockerfile: Dockerfile
@@ -263,7 +265,7 @@ services:
   # Automatically queries LiteLLM and dynamically provides compute node targets
   # ============================================================================
   discovery:
-    image: cloudresources/sarrera-discovery:1.11.0
+    image: cloudresources/sarrera-discovery:1.12.0
     build:
       context: ./services/discovery
       dockerfile: Dockerfile
@@ -312,6 +314,30 @@ services:
     ports:
       - "127.0.0.1:9090:9090"
     depends_on:
+      - discovery
+    networks:
+      - ai-backend
+
+  # ============================================================================
+  # SARRERA AGENT SUBSTRATE SERVICE (Durable Runs, Approvals & Artifacts)
+  # ============================================================================
+  agents:
+    image: cloudresources/sarrera-agents:1.12.0
+    build:
+      context: ./services/agents
+      dockerfile: Dockerfile
+    container_name: ai-agents
+    restart: unless-stopped
+    environment:
+      - PORT=8003
+      - AGENTS_DB_PATH=/data/sarrera_agents.db
+      - INFERENCE_BASE_URL=http://discovery:8001/v1
+      - AUTH_HOST=http://auth:8002
+      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-sk-master-platform-key-change-me}
+    volumes:
+      - agents_data:/data
+    depends_on:
+      - auth
       - discovery
     networks:
       - ai-backend

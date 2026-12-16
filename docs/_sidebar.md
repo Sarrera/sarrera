@@ -21,6 +21,7 @@
   * [LiteLLM Dashboard](governance-rbac/litellm-dashboard.md)
   * [Multi-Factor Auth (MFA)](governance-rbac/mfa.md)
   * [Smart Model Router](governance-rbac/smart-model-router.md)
+  * [Agent Substrate](governance-rbac/agent-substrate.md)
   * [Guardrails & Prompt DLP](governance-rbac/guardrails-dlp.md)
   * [EU Security & Compliance (NIS2/DORA/ENS)](governance-rbac/eu-security-compliance.md)
 

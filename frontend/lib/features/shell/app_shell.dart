@@ -24,6 +24,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     '/users',
     '/nodes',
     '/router',
+    '/agents',
     '/guardrails',
     '/certificates',
   };
@@ -298,6 +299,46 @@ class _AppShellState extends ConsumerState<AppShell> {
                         ],
                       ),
                       _ExpandableNavGroup(
+                        key: const ValueKey('nav_group_agents'),
+                        title: i18n.t('nav.agents'),
+                        icon: Icons.psychology_alt_outlined,
+                        activeIcon: Icons.psychology_alt,
+                        isActiveSection: location.startsWith('/agents'),
+                        isExpanded: _expandedGroups.contains('/agents'),
+                        onToggle: () => _toggleGroup('/agents'),
+                        children: [
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_agents_agents'),
+                            title: i18n.t('nav.agents.agents'),
+                            icon: Icons.smart_toy_outlined,
+                            isSelected: location.startsWith('/agents') &&
+                                (currentTab == null || currentTab == 'agents'),
+                            onTap: () => context.go('/agents?tab=agents'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_agents_approvals'),
+                            title: i18n.t('nav.agents.approvals'),
+                            icon: Icons.approval_outlined,
+                            isSelected: location.startsWith('/agents') && currentTab == 'approvals',
+                            onTap: () => context.go('/agents?tab=approvals'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_agents_runs'),
+                            title: i18n.t('nav.agents.runs'),
+                            icon: Icons.play_circle_outline,
+                            isSelected: location.startsWith('/agents') && currentTab == 'runs',
+                            onTap: () => context.go('/agents?tab=runs'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_agents_schedules'),
+                            title: i18n.t('nav.agents.schedules'),
+                            icon: Icons.schedule_outlined,
+                            isSelected: location.startsWith('/agents') && currentTab == 'schedules',
+                            onTap: () => context.go('/agents?tab=schedules'),
+                          ),
+                        ],
+                      ),
+                      _ExpandableNavGroup(
                         key: const ValueKey('nav_group_guardrails'),
                         title: i18n.t('nav.guardrails'),
                         icon: Icons.policy_outlined,
@@ -437,6 +478,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                         title: 'Node Discovery',
                         icon: Icons.radar_outlined,
                         url: ApiConstants.getDiscoveryUrl(),
+                      ),
+                      _ExternalLinkItem(
+                        title: 'Agent Substrate',
+                        icon: Icons.psychology_alt_outlined,
+                        url: ApiConstants.getAgentsUrl(),
                       ),
                       _ExternalLinkItem(
                         title: 'Documentation',

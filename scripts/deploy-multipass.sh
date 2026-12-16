@@ -13,7 +13,7 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ORG="cloudresources"
-VERSION="${VERSION:-1.11.0}"
+VERSION="${VERSION:-1.12.0}"
 
 echo "=========================================================="
 echo " Sarrera Multi-Node Cluster Deployment (${ORG} / v${VERSION})"
@@ -30,6 +30,9 @@ docker buildx build --builder multiarch-builder --platform linux/amd64,linux/arm
 
 docker buildx build --builder multiarch-builder --platform linux/amd64,linux/arm64 \
   -t "${ORG}/sarrera-discovery:${VERSION}" -t "${ORG}/sarrera-discovery:latest" --push "${REPO_DIR}/services/discovery"
+
+docker buildx build --builder multiarch-builder --platform linux/amd64,linux/arm64 \
+  -t "${ORG}/sarrera-agents:${VERSION}" -t "${ORG}/sarrera-agents:latest" --push "${REPO_DIR}/services/agents"
 
 docker buildx build --builder multiarch-builder --platform linux/amd64,linux/arm64 \
   -t "${ORG}/sarrera-portal:${VERSION}" -t "${ORG}/sarrera-portal:latest" --push "${REPO_DIR}"

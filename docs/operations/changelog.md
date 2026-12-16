@@ -4,6 +4,19 @@ All notable changes to the Sarrera Edge Gateway and Governance Platform are docu
 
 ---
 
+## [v1.12.0] — 2026-12-16
+
+### 🤖 Enhancements & New Features (MINOR)
+* **Sarrera Sovereign Agent Substrate (`services/agents`, `/admin/agents/*`, `agents.<domain>`, `AgentsView`)** — [docs](../governance-rbac/agent-substrate.md):
+  * Introduced a native, zero-dependency **Agent Substrate** microservice (`ai-agents`, port `8003`, SQLite WAL in `agents_data`, non-root `USER sarrera`) delivering durable agent execution while preserving Sarrera's zero-bypass inference, RBAC, and EU compliance perimeter.
+  * **Durable ReAct Runtime & SHA-256 Effect Journal**: Deterministic `effect_id` journaling guarantees at-most-once tool execution on replay/resume with per-agent `max_steps`, `max_tool_calls`, and `max_tokens_per_run` budgets.
+  * **ToolRisk Governance & Human-in-the-Loop (`DurableApproval`)**: Tools classified as `safe`, `moderate`, or `destructive` pause automatically at configurable `approval_threshold` gates and resume via `POST /approvals/<id>/decide`.
+  * **Collaborative Versioned Artifacts (HTTP 409)**: Optimistic concurrency (`expected_version`) reconciles human edits and agent writes with full `artifact_versions` lineage.
+  * **Outline-First Documents, Scheduled Runs & GDPR Art. 17 Memory**: Section-indexed workspace documents, periodic scheduler, SSRF-hardened MCP/HTTP connector validation, and `POST /memories/erase` with SHA-256 SIEM `CEF:0` audit logging.
+  * **Perimeter Integration & Admin Portal Console (`/agents`)**: Wired Caddy `forward_auth` + `agents` portal RBAC (`allowed_portals`) + CRA CycloneDX 1.5 SBOM entry in `ai-auth`, OpenAI-compatible `/v1/models` & `/v1/chat/completions`, and a 4-section Flutter **Agent Substrate** console (`Agents & Connectors`, `Approvals HITL`, `Runs, Playground & Artifacts`, `Schedules, Docs & GDPR Memory`) with 4-language i18n.
+
+---
+
 ## [v1.11.0] — 2026-12-09
 
 ### ⚙️ Enhancements & New Features (MINOR)

@@ -47,7 +47,7 @@ class ApiConstants {
   static const String prometheusQuery = '$prometheusBase/api/v1/query';
 
   // Platform Versioning (SemVer: MAJOR.MINOR.PATCH)
-  static const String appVersion = 'v1.11.0';
+  static const String appVersion = 'v1.12.0';
 
   // Navigation Links & URLs
   static const String docsUrl = 'https://sarrera.github.io/sarrera/';
@@ -65,6 +65,7 @@ class ApiConstants {
     'minio': 'MinIO Storage',
     'prometheus': 'Prometheus Metrics',
     'discovery': 'Node Discovery',
+    'agents': 'Agent Substrate',
   };
 
   static const Map<String, String> portalDescriptions = {
@@ -75,6 +76,7 @@ class ApiConstants {
     'minio': 'Consola S3 de objetos, artefactos y almacenamiento persistente',
     'prometheus': 'Telemetría hardware en tiempo real (CPU, RAM, VRAM y nodos)',
     'discovery': 'Servicio de autodescubrimiento e inventario de hosts del clúster',
+    'agents': 'Sustrato soberano de agentes duraderos, aprobaciones HITL y artefactos',
   };
 
   static const List<String> allPortalIds = [
@@ -85,6 +87,7 @@ class ApiConstants {
     'minio',
     'prometheus',
     'discovery',
+    'agents',
   ];
 
   /// Returns the Sarrera SSO + RBAC launch URL for any portal ID
@@ -113,4 +116,7 @@ class ApiConstants {
 
   /// Launches MinIO Object Storage Console via Sarrera Single Sign-On & RBAC
   static String getStorageUrl() => '/auth/sso?portal=minio';
+
+  /// Launches Sarrera Sovereign Agent Substrate via Sarrera Single Sign-On & RBAC
+  static String getAgentsUrl() => '/auth/sso?portal=agents';
 }

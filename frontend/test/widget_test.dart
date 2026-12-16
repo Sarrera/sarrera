@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:frontend/core/i18n/app_localizations.dart';
+import 'package:frontend/core/providers/app_providers.dart';
 import 'package:frontend/core/providers/preferences_provider.dart';
 import 'package:frontend/core/theme/app_theme.dart';
 import 'package:frontend/features/auth/presentation/login_screen.dart';
@@ -97,6 +98,16 @@ void main() {
     expect(routerTabIndex('playground'), 2);
     expect(routerTabIndex('history'), 3);
 
+    expect(agentsTabIndex(null), 0);
+    expect(agentsTabIndex('agents'), 0);
+    expect(agentsTabIndex('approvals'), 1);
+    expect(agentsTabIndex('runs'), 2);
+    expect(agentsTabIndex('schedules'), 3);
+
+    expect(authRedirect(const AuthState(role: UserRole.guest), '/agents'), '/login');
+    expect(authRedirect(const AuthState(isAuthenticated: true, role: UserRole.developer, token: 'sk-1'), '/agents'), '/my-portal');
+    expect(authRedirect(const AuthState(isAuthenticated: true, role: UserRole.admin, token: 'sk-master'), '/agents'), isNull);
+
     expect(certificatesTabIndex(null), 0);
     expect(certificatesTabIndex('frameworks'), 0);
     expect(certificatesTabIndex('siem'), 1);
@@ -135,6 +146,11 @@ void main() {
                   Text('DASHBOARD:router:${routerTabIndex(state.uri.queryParameters['tab'])}'),
             ),
             GoRoute(
+              path: '/agents',
+              builder: (context, state) =>
+                  Text('DASHBOARD:agents:${agentsTabIndex(state.uri.queryParameters['tab'])}'),
+            ),
+            GoRoute(
               path: '/guardrails',
               builder: (context, state) =>
                   Text('DASHBOARD:guardrails:${guardrailsTabIndex(state.uri.queryParameters['tab'])}'),
@@ -163,8 +179,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
 
     expect(find.text('DASHBOARD:admin'), findsOneWidget);
-    // Disclosure triangles are rendered for the 5 expandable groups
-    expect(find.byIcon(Icons.arrow_right), findsNWidgets(5));
+    // Disclosure triangles are rendered for the 6 expandable groups
+    expect(find.byIcon(Icons.arrow_right), findsNWidgets(6));
 
     // Expand Users & Keys and navigate to Grupos & Empresas (tab 1)
     await tester.tap(find.text('Users & Keys'));
@@ -202,6 +218,19 @@ void main() {
     expect(find.text('DASHBOARD:router:2'), findsOneWidget);
     // Collapse Smart Model Router
     await tester.tap(find.text('Smart Model Router'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Expand Agent Substrate and navigate to Aprobaciones (tab 1)
+    await tester.tap(find.text('Agent Substrate'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.byKey(const ValueKey('nav_sub_agents_approvals')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('DASHBOARD:agents:1'), findsOneWidget);
+    // Collapse Agent Substrate
+    await tester.tap(find.text('Agent Substrate'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 

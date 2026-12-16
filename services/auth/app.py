@@ -331,6 +331,13 @@ def build_cyclonedx_sbom():
             },
             {
                 "type": "container",
+                "name": "cloudresources/sarrera-agents",
+                "version": "1.12.0",
+                "purl": "pkg:docker/cloudresources/sarrera-agents@1.12.0",
+                "description": "Sovereign Agent Substrate Runtime (Durable Effect Journal, Approvals, Versioned Artifacts & GDPR Memory)",
+            },
+            {
+                "type": "container",
                 "name": "ghcr.io/berriai/litellm",
                 "version": "main-latest",
                 "purl": "pkg:docker/ghcr.io/berriai/litellm@main-latest",
@@ -471,7 +478,7 @@ def build_compliance_posture_report():
         {
             "layer": "1. Identidad y Accesos (IAM / PAM / MFA)",
             "policy_id": "enforce_bruteforce_lockout",
-            "components": "MFA/2FA TOTP (RFC 6238), PAM (allowed_portals en 7 portales), RBAC AD/LDAP, Bloqueo Fuerza Bruta",
+            "components": "MFA/2FA TOTP (RFC 6238), PAM (allowed_portals en 8 portales), RBAC AD/LDAP, Bloqueo Fuerza Bruta",
             "eu_purpose": "Control estricto de accesos administrativos y mínimo privilegio (NIS2 Art. 21.2.i / ISO 27001 A.8.5 / ENS [op.acc.6])",
             "status": "ACTIVE" if (pol.get("enforce_bruteforce_lockout", True) and pol.get("enforce_mfa_admin_policy", True)) else "DISABLED",
         },
@@ -1424,7 +1431,7 @@ def _sync_ldap_provider_to_litellm(provider):
     return synced_groups, synced_users
 
 
-ALL_PORTALS = ["chat", "langfuse", "litellm", "ollama", "minio", "prometheus", "discovery"]
+ALL_PORTALS = ["chat", "langfuse", "litellm", "ollama", "minio", "prometheus", "discovery", "agents"]
 PORTAL_LABELS = {
     "chat": "Open WebUI (Chat & Playground)",
     "langfuse": "Langfuse v2 (Auditoría y Trazabilidad)",
@@ -1433,6 +1440,7 @@ PORTAL_LABELS = {
     "minio": "MinIO S3 Storage Console",
     "prometheus": "Prometheus Hardware Metrics",
     "discovery": "Node Discovery API",
+    "agents": "Agent Substrate (Runtime & Approvals)",
 }
 MINIO_ROOT_USER = os.environ.get("MINIO_ROOT_USER", "minio_admin").strip()
 MINIO_ROOT_PASSWORD = os.environ.get("MINIO_ROOT_PASSWORD", "minio_password").strip()
@@ -2096,6 +2104,7 @@ class AuthHandler(BaseHTTPRequestHandler):
                 "minio": f"https://storage.{target_domain}{port_suffix}/__sarrera_sso?portal=minio&sarrera_sso={sso_token}",
                 "prometheus": f"https://prometheus.{target_domain}{port_suffix}/__sarrera_sso?portal=prometheus&sarrera_sso={sso_token}" if not is_ip else f"https://{base_host}{port_suffix}/admin/prometheus/",
                 "discovery": f"https://{base_host}{port_suffix}/admin/discovery/hosts",
+                "agents": f"https://{base_host}{port_suffix}/#/agents",
             }
             target_url = subdomain_map.get(portal_id, f"https://{base_host}{port_suffix}/")
             self.send_response(302)

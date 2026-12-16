@@ -133,6 +133,29 @@
         reverse_proxy discovery:8001
     }
 
+    # Sarrera Agent Substrate Service (Durable Runs, Approvals, Artifacts & Memory)
+    handle_path /admin/agents/* {
+        route {
+            request_header -X-User-Email
+            request_header -X-User-Name
+            request_header -X-User-Role
+            request_header -X-User-Groups
+
+            forward_auth auth:8002 {
+                uri /auth/verify
+                copy_headers X-User-Email X-User-Name X-User-Role X-User-Groups
+            }
+
+            reverse_proxy agents:8003 {
+                flush_interval -1
+                header_up Host {upstream_hostport}
+                header_up X-Real-IP {remote_host}
+                header_up X-Forwarded-For {remote_host}
+                header_up X-Forwarded-Proto {scheme}
+            }
+        }
+    }
+
     # Langfuse Public Health / Traces API used by Sarrera Portal telemetry XHR
     handle_path /admin/audit/api/* {
         forward_auth auth:8002 {
@@ -383,6 +406,38 @@ prometheus.{$DOMAIN:localhost} {
         header_up X-Real-IP {remote_host}
         header_up X-Forwarded-For {remote_host}
         header_up X-Forwarded-Proto {scheme}
+    }
+}
+
+# Agents Subdomain -> Sarrera Sovereign Agent Substrate (Protected by Sarrera RBAC + SSO)
+agents.{$DOMAIN:localhost} {
+    tls internal
+
+    handle /__sarrera_sso* {
+        reverse_proxy auth:8002
+    }
+    handle /auth/* {
+        reverse_proxy auth:8002
+    }
+
+    route {
+        request_header -X-User-Email
+        request_header -X-User-Name
+        request_header -X-User-Role
+        request_header -X-User-Groups
+
+        forward_auth auth:8002 {
+            uri /auth/verify?portal=agents&redirect=1
+            copy_headers X-User-Email X-User-Name X-User-Role X-User-Groups
+        }
+
+        reverse_proxy agents:8003 {
+            flush_interval -1
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
     }
 }
 
