@@ -169,6 +169,73 @@ class AgentsRepository {
     );
   }
 
+  Future<Map<String, dynamic>> forkRun(
+    String runId,
+    String prompt, {
+    bool dryRun = true,
+  }) async {
+    return _post(
+      '/admin/agents/runs/$runId/fork',
+      {'prompt': prompt, 'dry_run': dryRun},
+      'Error ramificando ejecución $runId',
+    );
+  }
+
+  Future<Map<String, dynamic>> uploadBinaryDocument({
+    required String filename,
+    required String contentB64,
+    String title = '',
+  }) async {
+    return _post(
+      '/admin/agents/documents/upload',
+      {
+        'filename': filename,
+        'content_b64': contentB64,
+        if (title.isNotEmpty) 'title': title,
+      },
+      'Error subiendo documento binario',
+    );
+  }
+
+  Future<List<dynamic>> hybridSearchDocuments(String query, {int topK = 6}) async {
+    final res = await _post(
+      '/admin/agents/documents/search',
+      {'query': query, 'top_k': topK},
+      'Error en búsqueda híbrida',
+    );
+    return (res['results'] as List?) ?? const [];
+  }
+
+  Future<Map<String, dynamic>> importDataset({
+    required String name,
+    required String content,
+    String format = 'csv',
+    String description = '',
+  }) async {
+    return _post(
+      '/admin/agents/datasets',
+      {
+        'name': name,
+        'content': content,
+        'format': format,
+        if (description.isNotEmpty) 'description': description,
+      },
+      'Error importando dataset SQL',
+    );
+  }
+
+  Future<Map<String, dynamic>> deleteDataset(String id) async {
+    return _post('/admin/agents/datasets/delete', {'id': id}, 'Error eliminando dataset');
+  }
+
+  Future<Map<String, dynamic>> queryDatasetSql(String sql) async {
+    return _post(
+      '/admin/agents/datasets/query',
+      {'sql': sql},
+      'Error ejecutando consulta SQL',
+    );
+  }
+
   Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> data, String errPrefix) async {
     try {
       final res = await _client.dio.post(path, data: data);

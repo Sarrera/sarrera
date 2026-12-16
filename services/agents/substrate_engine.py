@@ -14,7 +14,10 @@ Zero-dependency (Python stdlib + sqlite3 WAL) durable agent runtime providing:
 from __future__ import annotations
 
 import ast
+import base64
+import csv
 import hashlib
+import io
 import ipaddress
 import json
 import logging
@@ -30,11 +33,15 @@ import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
+import document_intel as doc_intel
+import sandbox_runner as sandbox
+
 logger = logging.getLogger("sarrera.agents")
 
-VERSION = "1.12.1"
+VERSION = "1.13.0"
 
 AGENTS_DB_PATH = os.environ.get("AGENTS_DB_PATH", "/data/sarrera_agents.db")
+ANALYTICS_DB_PATH = os.environ.get("ANALYTICS_DB_PATH", "/data/sarrera_analytics.db")
 INFERENCE_BASE_URL = os.environ.get("INFERENCE_BASE_URL", "http://discovery:8001/v1").rstrip("/")
 AUTH_HOST = os.environ.get("AUTH_HOST", "http://auth:8002").rstrip("/")
 LITELLM_MASTER_KEY = os.environ.get("LITELLM_MASTER_KEY", "sk-master-platform-key-change-me")
@@ -237,6 +244,32 @@ TOOL_CATALOG: Dict[str, Dict[str, Any]] = {
             "required": ["target", "action"],
         },
     },
+    "code_sandbox_eval": {
+        "name": "code_sandbox_eval",
+        "risk": "moderate",
+        "idempotent": False,
+        "description": "Executes AST-validated Python data analysis inside an isolated python -I subprocess.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "code": {"type": "string", "description": "Python snippet using safe math/statistics/json/csv modules"},
+            },
+            "required": ["code"],
+        },
+    },
+    "sql_query_readonly": {
+        "name": "sql_query_readonly",
+        "risk": "safe",
+        "idempotent": True,
+        "description": "Executes a governed read-only SELECT query against registered analytics datasets (max 200 rows).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "sql": {"type": "string", "description": "Read-only SELECT or WITH query"},
+            },
+            "required": ["sql"],
+        },
+    },
 }
 
 _SAFE_BIN_OPS = {
@@ -406,6 +439,17 @@ def _connect() -> sqlite3.Connection:
     return conn
 
 
+def _analytics_connect() -> sqlite3.Connection:
+    path = ANALYTICS_DB_PATH
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    conn = sqlite3.connect(path, timeout=15.0, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    return conn
+
+
 def ensure_initialized() -> None:
     """Create schema and seed default substrate data idempotently."""
     path = _db_path()
@@ -552,8 +596,34 @@ def ensure_initialized() -> None:
                     last_status TEXT,
                     created_at INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS document_chunks (
+                    id TEXT PRIMARY KEY,
+                    document_id TEXT NOT NULL,
+                    section_index INTEGER NOT NULL,
+                    section_title TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS datasets (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    table_name TEXT UNIQUE NOT NULL,
+                    description TEXT NOT NULL,
+                    columns_json TEXT NOT NULL,
+                    row_count INTEGER NOT NULL,
+                    owner TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                );
                 """
             )
+            doc_cols = {r["name"] for r in conn.execute("PRAGMA table_info(documents)").fetchall()}
+            for col_name, col_def in (
+                ("s3_uri", "TEXT DEFAULT ''"),
+                ("needs_ocr", "INTEGER DEFAULT 0"),
+                ("format", "TEXT DEFAULT 'md'"),
+            ):
+                if col_name not in doc_cols:
+                    conn.execute(f"ALTER TABLE documents ADD COLUMN {col_name} {col_def}")
             now = int(time.time())
             row = conn.execute("SELECT value_json FROM config WHERE key = 'policy'").fetchone()
             if row is None:
@@ -572,7 +642,7 @@ def ensure_initialized() -> None:
                         "Analista documental y de conocimiento con navegación por esquema (OKF), memoria y artefactos versionados.",
                         "sarrera-auto",
                         "Eres Sarrera Analyst. Usa document_outline antes de leer secciones concretas y guarda entregables como artefactos versionados.",
-                        ["calculator", "document_outline", "document_read_section", "document_search", "memory_search", "memory_save", "artifact_read", "artifact_write"],
+                        ["calculator", "document_outline", "document_read_section", "document_search", "memory_search", "memory_save", "artifact_read", "artifact_write", "sql_query_readonly"],
                         "destructive",
                         8,
                         10,
@@ -586,7 +656,7 @@ def ensure_initialized() -> None:
                         "Agente de ingeniería gobernado que redacta especificaciones y código versionado evitando conflictos de edición.",
                         "sarrera-auto",
                         "Eres Sarrera Coder. Lee documentos por secciones, calcula métricas con precisión y versiona código en artefactos.",
-                        ["calculator", "document_outline", "document_read_section", "artifact_read", "artifact_write", "memory_search"],
+                        ["calculator", "document_outline", "document_read_section", "artifact_read", "artifact_write", "memory_search", "code_sandbox_eval", "sql_query_readonly"],
                         "destructive",
                         10,
                         12,
@@ -649,6 +719,30 @@ def ensure_initialized() -> None:
                         len(sample_doc),
                         now,
                     ),
+                )
+                for ch in doc_intel.chunk_markdown(sample_doc, outline):
+                    conn.execute(
+                        "INSERT INTO document_chunks (id, document_id, section_index, section_title, text, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                        (f"chk_{secrets.token_hex(6)}", "doc_runbook", ch["section_index"], ch["section_title"], ch["text"], now),
+                    )
+
+            ds_count = conn.execute("SELECT COUNT(*) FROM datasets").fetchone()[0]
+            if ds_count == 0:
+                sample_csv = (
+                    "node,tier,requests,avg_latency_ms,blocked_dlp\n"
+                    "sarrera-node-2,tier-premium,1420,185,4\n"
+                    "sarrera-node-2,tier-standard,980,210,7\n"
+                    "sarrera-node-3,tier-basic,650,340,2\n"
+                )
+                _seed_dataset_locked(
+                    conn,
+                    dataset_id="ds_seed_sla",
+                    name="Sarrera SLA Metrics",
+                    table_name="ds_sarrera_sla_metrics",
+                    csv_content=sample_csv,
+                    description="Sample governed telemetry dataset for read-only SQL analytics",
+                    owner="admin",
+                    now=now,
                 )
 
             conn.commit()
@@ -1096,36 +1190,52 @@ def list_documents() -> List[Dict[str, Any]]:
         conn = _connect()
         try:
             rows = conn.execute(
-                "SELECT id, title, filename, mime_type, owner, outline_json, char_count, created_at FROM documents ORDER BY created_at DESC"
+                "SELECT id, title, filename, mime_type, owner, outline_json, char_count, s3_uri, needs_ocr, format, created_at FROM documents ORDER BY created_at DESC"
             ).fetchall()
             out = []
             for r in rows:
                 d = dict(r)
                 d["outline"] = json.loads(d.pop("outline_json"))
+                d["needs_ocr"] = bool(d.get("needs_ocr", 0))
                 out.append(d)
             return out
         finally:
             conn.close()
 
 
-def add_document(title: str, content: str, owner: str = "admin", filename: str = "", mime_type: str = "text/markdown") -> Dict[str, Any]:
+def add_document(
+    title: str,
+    content: str,
+    owner: str = "admin",
+    filename: str = "",
+    mime_type: str = "text/markdown",
+    s3_uri: str = "",
+    needs_ocr: bool = False,
+    fmt: str = "md",
+) -> Dict[str, Any]:
     ensure_initialized()
     if not title.strip() or not content.strip():
         raise SubstrateError("Document 'title' and 'content' are required")
     did = f"doc_{secrets.token_hex(6)}"
     fname = filename.strip() or (re.sub(r"[^a-z0-9._-]+", "-", title.lower()).strip("-") + ".md")
     outline = parse_document_outline(content)
+    chunks = doc_intel.chunk_markdown(content, outline)
     now = int(time.time())
     with _DB_LOCK:
         conn = _connect()
         try:
             conn.execute(
                 """
-                INSERT INTO documents (id, title, filename, mime_type, owner, content, outline_json, char_count, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO documents (id, title, filename, mime_type, owner, content, outline_json, char_count, s3_uri, needs_ocr, format, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (did, title.strip(), fname, mime_type, owner, content, json.dumps(outline), len(content), now),
+                (did, title.strip(), fname, mime_type, owner, content, json.dumps(outline), len(content), s3_uri, 1 if needs_ocr else 0, fmt, now),
             )
+            for ch in chunks:
+                conn.execute(
+                    "INSERT INTO document_chunks (id, document_id, section_index, section_title, text, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (f"chk_{secrets.token_hex(6)}", did, ch["section_index"], ch["section_title"], ch["text"], now),
+                )
             conn.commit()
         finally:
             conn.close()
@@ -1137,8 +1247,58 @@ def add_document(title: str, content: str, owner: str = "admin", filename: str =
         "owner": owner,
         "outline": outline,
         "char_count": len(content),
+        "s3_uri": s3_uri,
+        "needs_ocr": needs_ocr,
+        "format": fmt,
+        "chunk_count": len(chunks),
         "created_at": now,
     }
+
+
+def upload_binary_document(
+    filename: str,
+    raw_bytes: bytes,
+    owner: str = "admin",
+    title: str = "",
+    mime_type: str = "application/octet-stream",
+) -> Dict[str, Any]:
+    """Extract Markdown/outline from binary files (PDF/DOCX/XLSX/PPTX/ODT/HTML/CSV) & archive to MinIO S3."""
+    ensure_initialized()
+    if not filename.strip() or not raw_bytes:
+        raise SubstrateError("Both 'filename' and non-empty file bytes are required")
+    extracted = doc_intel.extract_document(filename, raw_bytes)
+    s3_key = f"documents/{int(time.time())}_{secrets.token_hex(4)}_{os.path.basename(filename)}"
+    s3_uri = doc_intel.upload_to_minio_s3(s3_key, raw_bytes, content_type=mime_type) or ""
+    doc_title = title.strip() or os.path.splitext(os.path.basename(filename))[0]
+    return add_document(
+        title=doc_title,
+        content=extracted["markdown"],
+        owner=owner,
+        filename=os.path.basename(filename),
+        mime_type=mime_type,
+        s3_uri=s3_uri,
+        needs_ocr=bool(extracted["needs_ocr"]),
+        fmt=extracted["format"],
+    )
+
+
+def search_documents_hybrid(query: str, top_k: int = 6) -> List[Dict[str, Any]]:
+    """Hybrid Lexical + Char 3-gram Cosine RRF search across indexed document chunks."""
+    ensure_initialized()
+    with _DB_LOCK:
+        conn = _connect()
+        try:
+            rows = conn.execute(
+                """
+                SELECT c.document_id, d.title AS document_title, c.section_index, c.section_title, c.text
+                FROM document_chunks c
+                JOIN documents d ON d.id = c.document_id
+                """
+            ).fetchall()
+            chunks = [dict(r) for r in rows]
+        finally:
+            conn.close()
+    return doc_intel.hybrid_search_chunks(query, chunks, top_k=top_k)
 
 
 def get_document_outline(document_id: str) -> Dict[str, Any]:
@@ -1193,11 +1353,224 @@ def delete_document(document_id: str) -> bool:
     with _DB_LOCK:
         conn = _connect()
         try:
+            conn.execute("DELETE FROM document_chunks WHERE document_id = ?", (document_id,))
             cur = conn.execute("DELETE FROM documents WHERE id = ?", (document_id,))
             conn.commit()
             return cur.rowcount > 0
         finally:
             conn.close()
+
+
+# ==============================================================================
+# GOVERNED READ-ONLY SQL DATASETS
+# ==============================================================================
+
+def _safe_ident(raw: str, prefix: str = "col") -> str:
+    cleaned = re.sub(r"[^a-z0-9_]+", "_", (raw or "").strip().lower()).strip("_")
+    if not cleaned or cleaned[0].isdigit():
+        cleaned = f"{prefix}_{cleaned or 'x'}"
+    return cleaned[:48]
+
+
+def _coerce_sql_val(val: str) -> Any:
+    s = (val or "").strip()
+    if s == "":
+        return None
+    if re.fullmatch(r"-?\d+", s):
+        try:
+            return int(s)
+        except Exception:
+            return s
+    if re.fullmatch(r"-?\d+\.\d+", s):
+        try:
+            return float(s)
+        except Exception:
+            return s
+    return s
+
+
+def _seed_dataset_locked(
+    conn: sqlite3.Connection,
+    dataset_id: str,
+    name: str,
+    table_name: str,
+    csv_content: str,
+    description: str,
+    owner: str,
+    now: int,
+) -> Dict[str, Any]:
+    rows = list(csv.reader(io.StringIO(csv_content.strip())))
+    if len(rows) < 2:
+        raise SubstrateError("CSV dataset must contain a header row and at least one data row")
+    raw_cols = rows[0]
+    cols: List[str] = []
+    seen = set()
+    for i, c in enumerate(raw_cols):
+        ident = _safe_ident(c, prefix=f"c{i}")
+        while ident in seen:
+            ident = f"{ident}_{i}"
+        seen.add(ident)
+        cols.append(ident)
+
+    aconn = _analytics_connect()
+    try:
+        col_defs = ", ".join(f'"{c}"' for c in cols)
+        aconn.execute(f'DROP TABLE IF EXISTS "{table_name}"')
+        aconn.execute(f'CREATE TABLE "{table_name}" ({col_defs})')
+        placeholders = ", ".join(["?"] * len(cols))
+        data_rows = rows[1:5001]
+        for r in data_rows:
+            padded = [(_coerce_sql_val(r[i]) if i < len(r) else None) for i in range(len(cols))]
+            aconn.execute(f'INSERT INTO "{table_name}" VALUES ({placeholders})', tuple(padded))
+        aconn.commit()
+    finally:
+        aconn.close()
+
+    conn.execute(
+        """
+        INSERT INTO datasets (id, name, table_name, description, columns_json, row_count, owner, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(table_name) DO UPDATE SET
+            name = excluded.name,
+            description = excluded.description,
+            columns_json = excluded.columns_json,
+            row_count = excluded.row_count
+        """,
+        (dataset_id, name, table_name, description, json.dumps(cols), len(data_rows), owner, now),
+    )
+    return {
+        "id": dataset_id,
+        "name": name,
+        "table_name": table_name,
+        "description": description,
+        "columns": cols,
+        "row_count": len(data_rows),
+        "owner": owner,
+        "created_at": now,
+    }
+
+
+def list_datasets() -> List[Dict[str, Any]]:
+    ensure_initialized()
+    with _DB_LOCK:
+        conn = _connect()
+        try:
+            rows = conn.execute("SELECT * FROM datasets ORDER BY created_at DESC").fetchall()
+            out = []
+            for r in rows:
+                d = dict(r)
+                d["columns"] = json.loads(d.pop("columns_json"))
+                out.append(d)
+            return out
+        finally:
+            conn.close()
+
+
+def import_dataset(name: str, content: str, fmt: str = "csv", description: str = "", owner: str = "admin") -> Dict[str, Any]:
+    ensure_initialized()
+    if not name.strip() or not content.strip():
+        raise SubstrateError("Dataset 'name' and 'content' are required")
+    if fmt.lower() == "json":
+        try:
+            records = json.loads(content)
+            if not isinstance(records, list) or not records or not isinstance(records[0], dict):
+                raise SubstrateError("JSON dataset must be a non-empty array of objects")
+            headers = list(records[0].keys())
+            buf = io.StringIO()
+            w = csv.writer(buf)
+            w.writerow(headers)
+            for rec in records:
+                w.writerow([rec.get(h, "") for h in headers])
+            content = buf.getvalue()
+        except SubstrateError:
+            raise
+        except Exception as exc:
+            raise SubstrateError(f"Invalid JSON dataset: {exc}")
+
+    did = f"ds_{secrets.token_hex(5)}"
+    tname = "ds_" + _safe_ident(name, prefix="tbl")
+    now = int(time.time())
+    with _DB_LOCK:
+        conn = _connect()
+        try:
+            ds = _seed_dataset_locked(conn, did, name.strip(), tname, content, description.strip(), owner, now)
+            conn.commit()
+            return ds
+        finally:
+            conn.close()
+
+
+def delete_dataset(dataset_id: str) -> bool:
+    ensure_initialized()
+    with _DB_LOCK:
+        conn = _connect()
+        try:
+            row = conn.execute("SELECT table_name FROM datasets WHERE id = ?", (dataset_id,)).fetchone()
+            if not row:
+                return False
+            tname = row["table_name"]
+            aconn = _analytics_connect()
+            try:
+                aconn.execute(f'DROP TABLE IF EXISTS "{tname}"')
+                aconn.commit()
+            finally:
+                aconn.close()
+            cur = conn.execute("DELETE FROM datasets WHERE id = ?", (dataset_id,))
+            conn.commit()
+            return cur.rowcount > 0
+        finally:
+            conn.close()
+
+
+_FORBIDDEN_SQL_RE = re.compile(
+    r"\b(insert|update|delete|drop|alter|create|replace|attach|detach|pragma|vacuum|reindex|load_extension)\b",
+    re.IGNORECASE,
+)
+
+
+def execute_readonly_sql(sql: str, actor: str = "admin", run_id: str = "") -> Dict[str, Any]:
+    """Execute a strictly read-only SELECT/WITH SQL query on analytics datasets (max 200 rows)."""
+    ensure_initialized()
+    cleaned = (sql or "").strip().rstrip(";").strip()
+    if not cleaned:
+        raise SubstrateError("SQL query cannot be empty")
+    if ";" in cleaned:
+        raise SubstrateError("Multi-statement SQL queries are forbidden")
+    lowered = cleaned.lower()
+    if not (lowered.startswith("select") or lowered.startswith("with")):
+        raise SubstrateError("Only read-only SELECT or WITH queries are permitted")
+    if _FORBIDDEN_SQL_RE.search(cleaned):
+        raise SubstrateError("Disallowed SQL keyword in read-only query")
+
+    aconn = _analytics_connect()
+    try:
+        aconn.execute("PRAGMA query_only = ON;")
+        cur = aconn.execute(cleaned)
+        cols = [d[0] for d in (cur.description or [])]
+        raw_rows = cur.fetchmany(201)
+        truncated = len(raw_rows) > 200
+        rows = [[r[i] for i in range(len(cols))] for r in raw_rows[:200]]
+    except sqlite3.Error as exc:
+        raise SubstrateError(f"SQL execution error: {exc}", status=400)
+    finally:
+        aconn.close()
+
+    emit_siem_event(
+        "AGENT_SQL_QUERY",
+        severity=4,
+        actor=actor,
+        target="sarrera_analytics",
+        outcome="EXECUTED",
+        detail=cleaned[:180],
+        details={"run_id": run_id, "row_count": len(rows), "truncated": truncated},
+    )
+    return {
+        "ok": True,
+        "columns": cols,
+        "rows": rows,
+        "row_count": len(rows),
+        "truncated": truncated,
+    }
 
 
 def list_memories(subject: Optional[str] = None, query: str = "") -> List[Dict[str, Any]]:
@@ -1323,21 +1696,38 @@ def _run_tool_impl(tool_name: str, args: Dict[str, Any], actor: str, run_id: str
         return {"ok": True, "section": read_document_section(doc_id, sec_idx)}
 
     if tool_name == "document_search":
-        q = str(args.get("query") or "").strip().lower()
-        matches = []
-        with _DB_LOCK:
-            conn = _connect()
-            try:
-                rows = conn.execute("SELECT id, title, content FROM documents").fetchall()
-            finally:
-                conn.close()
-        for r in rows:
-            for ln_no, line in enumerate(r["content"].splitlines(), start=1):
-                if q and q in line.lower():
-                    matches.append({"document_id": r["id"], "title": r["title"], "line": ln_no, "snippet": line.strip()[:160]})
-                    if len(matches) >= 8:
-                        break
-        return {"ok": True, "matches": matches}
+        q = str(args.get("query") or "").strip()
+        matches = search_documents_hybrid(q, top_k=6)
+        return {"ok": True, "mode": "hybrid_rrf", "matches": matches}
+
+    if tool_name == "code_sandbox_eval":
+        code = str(args.get("code") or "")
+        try:
+            sbx = sandbox.run_python_sandbox(code)
+            emit_siem_event(
+                "AGENT_SANDBOX_EXECUTED",
+                severity=5,
+                actor=actor,
+                target="python_sandbox",
+                outcome="OK" if sbx["ok"] else "ERROR",
+                detail=f"duration={sbx['duration_ms']}ms rc={sbx['returncode']}",
+                details={"run_id": run_id},
+            )
+            return sbx
+        except sandbox.SandboxSecurityError as exc:
+            emit_siem_event(
+                "AGENT_SANDBOX_BLOCKED",
+                severity=7,
+                actor=actor,
+                target="python_sandbox",
+                outcome="BLOCKED",
+                detail=str(exc),
+                details={"run_id": run_id},
+            )
+            return {"ok": False, "error": f"Sandbox security policy violation: {exc}"}
+
+    if tool_name == "sql_query_readonly":
+        return execute_readonly_sql(str(args.get("sql") or ""), actor=actor, run_id=run_id)
 
     if tool_name == "memory_search":
         q = str(args.get("query") or "")
@@ -1587,6 +1977,20 @@ def _dry_run_plan_step(prompt: str, step_idx: int, allowed_tools: List[str], mes
                 },
                 "Creando artefacto versionado colaborativo.",
                 180,
+            )
+        if any(k in low for k in ("sandbox", "python")) and "code_sandbox_eval" in allowed_tools:
+            return (
+                "code_sandbox_eval",
+                {"code": "import statistics\nvals = [185, 210, 340]\nprint('mean:', round(statistics.mean(vals), 2))"},
+                "Ejecutando análisis Python en sandbox aislado (-I).",
+                125,
+            )
+        if any(k in low for k in ("sql", "select", "dataset", "sla")) and "sql_query_readonly" in allowed_tools:
+            return (
+                "sql_query_readonly",
+                {"sql": "SELECT node, tier, requests, avg_latency_ms FROM ds_sarrera_sla_metrics ORDER BY requests DESC"},
+                "Consultando dataset analítico en modo solo lectura.",
+                115,
             )
         if any(k in low for k in ("documento", "document", "outline", "esquema", "runbook")) and "document_outline" in allowed_tools:
             return (
@@ -1888,6 +2292,67 @@ def start_run(
     return _drive_run_loop(run_id, agent, bearer_token=bearer_token)
 
 
+def fork_run(
+    run_id: str,
+    prompt: str,
+    actor: str = "admin",
+    user_groups: Optional[List[str]] = None,
+    dry_run: bool = False,
+    bearer_token: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Branch a new durable run from an existing run's thread history."""
+    ensure_initialized()
+    orig = _load_run(run_id)
+    if not orig:
+        raise SubstrateError(f"Run '{run_id}' not found", status=404)
+    if not (prompt or "").strip():
+        raise SubstrateError("Fork prompt is required", status=400)
+    agent = get_agent(orig["agent_id"]) or get_agent(orig["agent_slug"])
+    if not agent or not agent["enabled"]:
+        raise SubstrateError(f"Agent '{orig['agent_slug']}' not available", status=404)
+
+    prior_msgs = list((orig.get("state") or {}).get("messages") or [])
+    prior_msgs.append({"role": "user", "content": prompt.strip()})
+
+    new_run_id = f"run_{secrets.token_hex(6)}"
+    new_tid = f"thr_{secrets.token_hex(6)}"
+    now = int(time.time())
+    state = {"messages": prior_msgs}
+
+    with _DB_LOCK:
+        conn = _connect()
+        try:
+            conn.execute(
+                """
+                INSERT INTO runs (
+                    id, thread_id, parent_thread_id, agent_id, agent_slug, actor, user_groups_json,
+                    prompt, status, output, error, model_used, step_count, tool_call_count,
+                    total_tokens, dry_run, state_json, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running', '', '', ?, 0, 0, 0, ?, ?, ?, ?)
+                """,
+                (
+                    new_run_id,
+                    new_tid,
+                    orig["thread_id"],
+                    agent["id"],
+                    agent["slug"],
+                    actor or orig["actor"],
+                    json.dumps(user_groups or []),
+                    prompt.strip(),
+                    agent["model"],
+                    1 if dry_run else 0,
+                    json.dumps(state),
+                    now,
+                    now,
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    return _drive_run_loop(new_run_id, agent, bearer_token=bearer_token)
+
+
 def decide_approval(
     approval_id: str,
     decision: str,
@@ -2183,6 +2648,7 @@ def get_status() -> Dict[str, Any]:
     documents = list_documents()
     memories = list_memories()
     schedules = list_schedules()
+    datasets = list_datasets()
 
     return {
         "version": VERSION,
@@ -2199,6 +2665,7 @@ def get_status() -> Dict[str, Any]:
             "memories_total": len(memories),
             "schedules_total": len(schedules),
             "connectors_total": len(connectors),
+            "datasets_total": len(datasets),
         },
         "tools": list(TOOL_CATALOG.values()),
         "agents": agents,
@@ -2210,4 +2677,5 @@ def get_status() -> Dict[str, Any]:
         "documents": documents,
         "memories": memories,
         "schedules": schedules,
+        "datasets": datasets,
     }

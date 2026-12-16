@@ -1,3 +1,7 @@
+import 'dart:convert';
+// ignore: avoid_web_libraries_in_flutter
+import 'dart:html' as html;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -32,10 +36,19 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
   // Artifact collaborative editor
   String? _selectedArtifactId;
   int? _artifactExpectedVersion;
+  bool _artifactSplitView = false;
   final _artTitleCtrl = TextEditingController();
   final _artContentCtrl = TextEditingController();
   final _artSummaryCtrl = TextEditingController();
   List<dynamic> _artifactVersions = const [];
+
+  // Hybrid document search & SQL analytics console
+  final _docSearchCtrl = TextEditingController();
+  List<dynamic> _docSearchResults = const [];
+  final _sqlCtrl = TextEditingController(
+    text: 'SELECT node, tier, requests, avg_latency_ms FROM ds_sarrera_sla_metrics ORDER BY requests DESC',
+  );
+  Map<String, dynamic>? _sqlResult;
 
   // GDPR memory erasure subject
   final _eraseSubjectCtrl = TextEditingController();
@@ -47,6 +60,8 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
     _artTitleCtrl.dispose();
     _artContentCtrl.dispose();
     _artSummaryCtrl.dispose();
+    _docSearchCtrl.dispose();
+    _sqlCtrl.dispose();
     _eraseSubjectCtrl.dispose();
     for (final c in _approvalNotes.values) {
       c.dispose();
@@ -604,6 +619,7 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
         final documents = (snap['documents'] as List?) ?? const [];
         final memories = (snap['memories'] as List?) ?? const [];
         final schedules = (snap['schedules'] as List?) ?? const [];
+        final datasets = (snap['datasets'] as List?) ?? const [];
 
         return Column(
           children: [
@@ -623,6 +639,7 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
                   documents: documents,
                   memories: memories,
                   schedules: schedules,
+                  datasets: datasets,
                 ),
               ),
             ),
@@ -701,6 +718,7 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
     required List<dynamic> documents,
     required List<dynamic> memories,
     required List<dynamic> schedules,
+    required List<dynamic> datasets,
   }) {
     switch (widget.selectedTab) {
       case 1:
@@ -708,7 +726,7 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
       case 2:
         return _buildRunsAndArtifactsTab(agents, runs, artifacts);
       case 3:
-        return _buildSchedulesDocsMemoryTab(agents, schedules, documents, memories);
+        return _buildSchedulesDocsMemoryTab(agents, schedules, documents, memories, datasets);
       case 0:
       default:
         return _buildAgentsAndConnectorsTab(stats, agents, tools, connectors);
@@ -734,8 +752,31 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
             _KpiCard(title: 'Aprobaciones Pendientes', value: '${stats['pending_approvals'] ?? 0}', icon: Icons.verified_user_outlined, color: AppTheme.warning),
             _KpiCard(title: 'Ejecuciones (Runs)', value: '${stats['runs_total'] ?? 0}', icon: Icons.play_circle_outline, color: AppTheme.secondary),
             _KpiCard(title: 'Artefactos Versionados', value: '${stats['artifacts_total'] ?? 0}', icon: Icons.description_outlined, color: AppTheme.success),
-            _KpiCard(title: 'Inferencia Zero-Bypass', value: 'discovery:8001', icon: Icons.shield_outlined, color: AppTheme.accent),
+            _KpiCard(title: 'Datasets SQL', value: '${stats['datasets_total'] ?? 0}', icon: Icons.table_chart_outlined, color: AppTheme.primary),
+            _KpiCard(title: 'Open WebUI & IDE /v1', value: 'agent/* activo', icon: Icons.hub_outlined, color: AppTheme.accent),
           ],
+        ),
+        const SizedBox(height: 12),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppTheme.primary.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.check_circle_outline, color: AppTheme.primary, size: 18),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Integración Open WebUI & IDEs activa: los modelos agent/<slug> se exponen automáticamente en GET /v1/models y se ejecutan tras Guardrails DLP en discovery:8001.',
+                  style: TextStyle(fontSize: 12, color: AppTheme.textPrimary),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 22),
 
@@ -1085,6 +1126,20 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
                       _promptCtrl.text = 'Necesito desplegar reload de workers en sarrera-node-2';
                     }),
                   ),
+                  ActionChip(
+                    label: const Text('Python Sandbox (MODERATE)'),
+                    onPressed: () => setState(() {
+                      _selectedAgentSlug = 'sarrera-coder';
+                      _promptCtrl.text = 'Ejecuta un cálculo estadístico en python sandbox';
+                    }),
+                  ),
+                  ActionChip(
+                    label: const Text('SQL Analytics (SAFE)'),
+                    onPressed: () => setState(() {
+                      _selectedAgentSlug = 'sarrera-analyst';
+                      _promptCtrl.text = 'Consulta SQL del dataset SLA por nodo';
+                    }),
+                  ),
                 ],
               ),
               const SizedBox(height: 10),
@@ -1163,13 +1218,58 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
                         }).toList(),
                       ),
                     const SizedBox(height: 10),
-                    TextField(controller: _artTitleCtrl, decoration: const InputDecoration(labelText: 'Título del artefacto')),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _artContentCtrl,
-                      maxLines: 5,
-                      decoration: const InputDecoration(labelText: 'Contenido Markdown / Código'),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(controller: _artTitleCtrl, decoration: const InputDecoration(labelText: 'Título del artefacto')),
+                        ),
+                        const SizedBox(width: 10),
+                        FilterChip(
+                          label: const Text('Split Editor | Vista Previa'),
+                          selected: _artifactSplitView,
+                          onSelected: (v) => setState(() => _artifactSplitView = v),
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: 8),
+                    if (_artifactSplitView)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _artContentCtrl,
+                              maxLines: 8,
+                              onChanged: (_) => setState(() {}),
+                              decoration: const InputDecoration(labelText: 'Editor Markdown / Código'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Container(
+                              height: 190,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: AppTheme.background,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: AppTheme.surfaceBorder),
+                              ),
+                              child: SingleChildScrollView(
+                                child: SelectableText(
+                                  _artContentCtrl.text.isEmpty ? '(Vista previa vacía)' : _artContentCtrl.text,
+                                  style: TextStyle(fontSize: 12, color: AppTheme.textPrimary, height: 1.45),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      TextField(
+                        controller: _artContentCtrl,
+                        maxLines: 6,
+                        decoration: const InputDecoration(labelText: 'Contenido Markdown / Código'),
+                      ),
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -1193,12 +1293,25 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
                     ),
                     if (_artifactVersions.isNotEmpty) ...[
                       const SizedBox(height: 10),
-                      Text('Linaje de versiones:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppTheme.textSecondary)),
-                      ..._artifactVersions.take(5).map((v) {
+                      Text('Linaje de versiones (pulsa Restaurar para cargar una versión):', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppTheme.textSecondary)),
+                      ..._artifactVersions.take(6).map((v) {
                         final vm = (v as Map).cast<String, dynamic>();
-                        return Text(
-                          '• v${vm['version']} (${vm['author_type']}:${vm['author_id']}) — ${vm['summary']}',
-                          style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                        return Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '• v${vm['version']} (${vm['author_type']}:${vm['author_id']}) — ${vm['summary']}',
+                                style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () => setState(() {
+                                _artContentCtrl.text = (vm['content'] ?? '').toString();
+                                _artSummaryCtrl.text = 'Restaurado desde v${vm['version']}';
+                              }),
+                              child: const Text('Restaurar', style: TextStyle(fontSize: 11)),
+                            ),
+                          ],
                         );
                       }),
                     ],
@@ -1212,9 +1325,127 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
     );
   }
 
+  Future<void> _openForkDialog(Map<String, dynamic> run) async {
+    final forkPromptCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surface,
+        title: Text('Ramificar Hilo (Fork ${run['id']})'),
+        content: SizedBox(
+          width: 480,
+          child: TextField(
+            controller: forkPromptCtrl,
+            maxLines: 3,
+            decoration: const InputDecoration(labelText: 'Nuevo prompt sobre la conversación actual'),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Crear Rama')),
+        ],
+      ),
+    );
+    if (ok == true && forkPromptCtrl.text.trim().isNotEmpty) {
+      setState(() => _busy = true);
+      try {
+        final res = await ref.read(agentsRepositoryProvider).forkRun(
+              run['id'].toString(),
+              forkPromptCtrl.text.trim(),
+              dryRun: _dryRun,
+            );
+        if (res['run'] is Map) {
+          setState(() => _selectedRun = (res['run'] as Map).cast<String, dynamic>());
+        }
+        await ref.read(agentsStatusProvider.notifier).refresh();
+        _snack('Rama creada desde ${run['thread_id']}');
+      } catch (e) {
+        _snack('$e', isError: true);
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _pickAndUploadBinaryDocument() async {
+    final input = html.FileUploadInputElement()
+      ..accept = '.pdf,.docx,.xlsx,.pptx,.odt,.html,.htm,.csv,.md,.txt';
+    input.click();
+    await input.onChange.first;
+    final file = (input.files != null && input.files!.isNotEmpty) ? input.files!.first : null;
+    if (file == null) return;
+    final reader = html.FileReader();
+    reader.readAsArrayBuffer(file);
+    await reader.onLoadEnd.first;
+    final result = reader.result;
+    if (result is! ByteBuffer && result is! Uint8List) return;
+    final bytes = result is Uint8List ? result : (result as ByteBuffer).asUint8List();
+    setState(() => _busy = true);
+    try {
+      final res = await ref.read(agentsRepositoryProvider).uploadBinaryDocument(
+            filename: file.name,
+            contentB64: base64Encode(bytes),
+          );
+      final doc = (res['document'] as Map?) ?? {};
+      await ref.read(agentsStatusProvider.notifier).refresh();
+      _snack('Archivo "${file.name}" indexado (${doc['chunk_count'] ?? 0} chunks)');
+    } catch (e) {
+      _snack('$e', isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openDatasetDialog() async {
+    final nameCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    final csvCtrl = TextEditingController(text: 'service,region,uptime_pct,incidents\nauth,eu-west,99.98,0\ndiscovery,eu-west,99.95,1\n');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surface,
+        title: const Text('Importar Dataset CSV para SQL Solo Lectura'),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nombre (ej. Q4 Incidents)')),
+              const SizedBox(height: 8),
+              TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Descripción')),
+              const SizedBox(height: 8),
+              TextField(controller: csvCtrl, maxLines: 5, decoration: const InputDecoration(labelText: 'Contenido CSV')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Importar')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      setState(() => _busy = true);
+      try {
+        await ref.read(agentsRepositoryProvider).importDataset(
+              name: nameCtrl.text.trim(),
+              content: csvCtrl.text,
+              description: descCtrl.text.trim(),
+            );
+        await ref.read(agentsStatusProvider.notifier).refresh();
+        _snack('Dataset SQL importado correctamente');
+      } catch (e) {
+        _snack('$e', isError: true);
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+    }
+  }
+
   Widget _buildRunDetailBox(Map<String, dynamic> run) {
     final st = (run['status'] ?? '').toString();
     final journal = (run['journal'] as List?) ?? const [];
+    final parentTid = run['parent_thread_id']?.toString();
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
@@ -1226,12 +1457,26 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 8,
+          Row(
             children: [
-              _TagChip(label: st.toUpperCase(), color: _statusColor(st)),
-              _TagChip(label: '${run['id']}', color: AppTheme.primary),
-              _TagChip(label: 'tokens: ${run['total_tokens'] ?? 0}', color: AppTheme.secondary),
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    _TagChip(label: st.toUpperCase(), color: _statusColor(st)),
+                    _TagChip(label: '${run['id']}', color: AppTheme.primary),
+                    _TagChip(label: 'tokens: ${run['total_tokens'] ?? 0}', color: AppTheme.secondary),
+                    if (parentTid != null && parentTid.isNotEmpty)
+                      _TagChip(label: 'fork de $parentTid', color: AppTheme.accent),
+                  ],
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : () => _openForkDialog(run),
+                icon: const Icon(Icons.call_split, size: 15),
+                label: const Text('Ramificar Hilo'),
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -1260,6 +1505,7 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
     List<dynamic> schedules,
     List<dynamic> documents,
     List<dynamic> memories,
+    List<dynamic> datasets,
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1312,40 +1558,167 @@ class _AgentsViewState extends ConsumerState<AgentsView> {
         const SizedBox(height: 22),
 
         _PanelCard(
-          title: 'Documentos Navegables por Esquema (${documents.length})',
-          subtitle: 'Los agentes consultan el índice de secciones (`document_outline`) sin saturar el contexto',
-          trailing: ElevatedButton.icon(
-            onPressed: _busy ? null : _openDocumentDialog,
-            icon: const Icon(Icons.note_add_outlined, size: 16),
-            label: const Text('Añadir Documento'),
+          title: 'Documentos Binarios & Búsqueda Híbrida RRF (${documents.length})',
+          subtitle: 'Extracción automática de PDF, DOCX, XLSX, PPTX, ODT, HTML y CSV con archivo opcional en MinIO S3',
+          trailing: Wrap(
+            spacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _pickAndUploadBinaryDocument,
+                icon: const Icon(Icons.upload_file, size: 16),
+                label: const Text('Subir PDF / Office'),
+              ),
+              ElevatedButton.icon(
+                onPressed: _busy ? null : _openDocumentDialog,
+                icon: const Icon(Icons.note_add_outlined, size: 16),
+                label: const Text('Añadir Markdown'),
+              ),
+            ],
           ),
           child: Column(
-            children: documents.map((raw) {
-              final d = (raw as Map).cast<String, dynamic>();
-              final outline = (d['outline'] as List?) ?? const [];
-              return ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: Text('${d['title']} (${d['filename']})'),
-                subtitle: Text('${outline.length} secciones · ${d['char_count']} caracteres'),
-                trailing: IconButton(
-                  icon: Icon(Icons.delete_outline, color: AppTheme.error),
-                  onPressed: () async {
-                    await ref.read(agentsRepositoryProvider).deleteDocument(d['id'].toString());
-                    await ref.read(agentsStatusProvider.notifier).refresh();
-                  },
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _docSearchCtrl,
+                      decoration: const InputDecoration(labelText: 'Búsqueda Híbrida (Léxica + Vector 3-gram RRF)', isDense: true),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  ElevatedButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            final q = _docSearchCtrl.text.trim();
+                            if (q.isEmpty) return;
+                            final res = await ref.read(agentsRepositoryProvider).hybridSearchDocuments(q);
+                            setState(() => _docSearchResults = res);
+                          },
+                    icon: const Icon(Icons.search, size: 16),
+                    label: const Text('Buscar'),
+                  ),
+                ],
+              ),
+              if (_docSearchResults.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                ..._docSearchResults.map((raw) {
+                  final r = (raw as Map).cast<String, dynamic>();
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppTheme.background,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppTheme.surfaceBorder),
+                    ),
+                    child: Text(
+                      '[RRF ${r['score']}] ${r['document_title']} › ${r['section_title']}: ${r['snippet']}',
+                      style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                    ),
+                  );
+                }),
+              ],
+              const SizedBox(height: 10),
+              ...documents.map((raw) {
+                final d = (raw as Map).cast<String, dynamic>();
+                final outline = (d['outline'] as List?) ?? const [];
+                final s3Uri = (d['s3_uri'] ?? '').toString();
+                final needsOcr = d['needs_ocr'] == true;
+                return ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: Text('${d['title']} (${d['filename']})'),
+                  subtitle: Text(
+                    '${outline.length} secciones · ${d['char_count']} chars'
+                    '${s3Uri.isNotEmpty ? ' · $s3Uri' : ''}'
+                    '${needsOcr ? ' · ⚠️ needs_ocr' : ''}',
+                  ),
+                  trailing: IconButton(
+                    icon: Icon(Icons.delete_outline, color: AppTheme.error),
+                    onPressed: () async {
+                      await ref.read(agentsRepositoryProvider).deleteDocument(d['id'].toString());
+                      await ref.read(agentsStatusProvider.notifier).refresh();
+                    },
+                  ),
+                  children: outline
+                      .map((sec) {
+                        final sm = (sec as Map).cast<String, dynamic>();
+                        return ListTile(
+                          dense: true,
+                          title: Text('[#${sm['index']}] ${sm['title']}'),
+                          subtitle: Text('Líneas ${sm['start_line']}..${sm['end_line']}'),
+                        );
+                      })
+                      .toList(),
+                );
+              }),
+            ],
+          ),
+        ),
+        const SizedBox(height: 22),
+
+        _PanelCard(
+          title: 'Datasets SQL Gobernados · Solo Lectura (${datasets.length})',
+          subtitle: 'Tablas analíticas consultables por los agentes mediante PRAGMA query_only = ON (máx. 200 filas)',
+          trailing: ElevatedButton.icon(
+            onPressed: _busy ? null : _openDatasetDialog,
+            icon: const Icon(Icons.add_chart, size: 16),
+            label: const Text('Importar CSV'),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ...datasets.map((raw) {
+                final ds = (raw as Map).cast<String, dynamic>();
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.table_chart_outlined, color: AppTheme.primary),
+                  title: Text('${ds['name']} (${ds['table_name']})'),
+                  subtitle: Text('${ds['row_count']} filas · columnas: ${(ds['columns'] as List?)?.join(', ') ?? ''}'),
+                  trailing: IconButton(
+                    icon: Icon(Icons.delete_outline, color: AppTheme.error),
+                    onPressed: () async {
+                      await ref.read(agentsRepositoryProvider).deleteDataset(ds['id'].toString());
+                      await ref.read(agentsStatusProvider.notifier).refresh();
+                    },
+                  ),
+                );
+              }),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _sqlCtrl,
+                      decoration: const InputDecoration(labelText: 'Consola SQL Solo Lectura (SELECT / WITH)', isDense: true),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  ElevatedButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            try {
+                              final res = await ref.read(agentsRepositoryProvider).queryDatasetSql(_sqlCtrl.text.trim());
+                              setState(() => _sqlResult = res);
+                            } catch (e) {
+                              _snack('$e', isError: true);
+                            }
+                          },
+                    icon: const Icon(Icons.play_arrow, size: 16),
+                    label: const Text('Consultar'),
+                  ),
+                ],
+              ),
+              if (_sqlResult != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Columnas: ${_sqlResult!['columns']} · Filas (${_sqlResult!['row_count']}): ${_sqlResult!['rows']}',
+                  style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: AppTheme.textSecondary),
                 ),
-                children: outline
-                    .map((sec) {
-                      final sm = (sec as Map).cast<String, dynamic>();
-                      return ListTile(
-                        dense: true,
-                        title: Text('[#${sm['index']}] ${sm['title']}'),
-                        subtitle: Text('Líneas ${sm['start_line']}..${sm['end_line']}'),
-                      );
-                    })
-                    .toList(),
-              );
-            }).toList(),
+              ],
+            ],
           ),
         ),
         const SizedBox(height: 22),

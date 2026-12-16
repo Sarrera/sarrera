@@ -163,7 +163,32 @@ def run_walkthrough(client: Client) -> None:
     assert status == 200 and erased["erased_count"] >= 1
     print(f"   OK -> Erased {erased['erased_count']} memory fact(s) for quickstart@corp.es")
 
-    print("\nAll 7 Agent Substrate workflows passed!")
+    print("8. Testing Hybrid RRF Search, Python Sandbox (-I) & Governed Read-Only SQL...")
+    status, hits = client.req("POST", "/documents/search", {"query": "Promote replica Caddy"})
+    assert status == 200 and len(hits.get("results") or []) >= 1
+    print(f"   OK -> Hybrid RRF hits={len(hits['results'])} top_score={hits['results'][0]['score']}")
+
+    status, sbx = client.req("POST", "/sandbox/eval", {"code": "import statistics\nprint(statistics.mean([10.0, 20.0, 30.0]))"})
+    assert status == 200 and sbx["ok"] is True and "20.0" in sbx["stdout"]
+    print(f"   OK -> Sandbox stdout={sbx['stdout'].strip()} ({sbx['duration_ms']}ms)")
+
+    status, sql_res = client.req(
+        "POST",
+        "/datasets/query",
+        {"sql": "SELECT node, tier, requests FROM ds_sarrera_sla_metrics ORDER BY requests DESC"},
+    )
+    assert status == 200 and sql_res["row_count"] >= 1
+    print(f"   OK -> SQL rows={sql_res['row_count']} top_node={sql_res['rows'][0][0]}")
+
+    status, forked = client.req(
+        "POST",
+        f"/runs/{resumed['run']['id']}/fork",
+        {"prompt": "Calcula 10 + 15", "dry_run": True},
+    )
+    assert status == 200 and forked["run"]["parent_thread_id"] == resumed["run"]["thread_id"]
+    print(f"   OK -> Forked run={forked['run']['id']} parent_thread={forked['run']['parent_thread_id']}")
+
+    print("\nAll 8 Agent Substrate workflows passed!")
 
 
 def main() -> int:
@@ -187,8 +212,12 @@ def main() -> int:
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".db")
     tmp.close()
     os.unlink(tmp.name)
+    atmp = tempfile.NamedTemporaryFile(delete=False, suffix=".db")
+    atmp.close()
+    os.unlink(atmp.name)
 
     engine.AGENTS_DB_PATH = tmp.name
+    engine.ANALYTICS_DB_PATH = atmp.name
     engine.AUTH_HOST = ""
     engine.reset_init_cache()
     engine.ensure_initialized()
@@ -201,10 +230,11 @@ def main() -> int:
     finally:
         srv.shutdown()
         srv.server_close()
-        for suffix in ("", "-wal", "-shm"):
-            p = tmp.name + suffix
-            if os.path.exists(p):
-                os.unlink(p)
+        for base_p in (tmp.name, atmp.name):
+            for suffix in ("", "-wal", "-shm"):
+                p = base_p + suffix
+                if os.path.exists(p):
+                    os.unlink(p)
     return 0
 
 

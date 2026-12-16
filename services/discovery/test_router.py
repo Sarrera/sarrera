@@ -1,9 +1,14 @@
 import json
 import os
+import sys
 import tempfile
+import threading
 import unittest
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
+sys.path.insert(0, os.path.dirname(__file__))
 import router_engine as re_mod
 
 
@@ -347,6 +352,108 @@ class SmartRouterEngineTests(unittest.TestCase):
         for hk, hv in res["headers"].items():
             hk.encode("ascii")
             hv.encode("ascii")
+
+    def test_discovery_merges_agent_models_and_delegates_agent_chat_after_dlp(self):
+        import app as disc_app
+
+        class FakeUpstream(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                if self.path == "/v1/models":
+                    body = json.dumps({"object": "list", "data": [{"id": "basic-coder", "object": "model"}]}).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length") or "0")
+                req_json = json.loads(self.rfile.read(length).decode("utf-8"))
+                body = json.dumps({
+                    "id": "chatcmpl-ag1",
+                    "object": "chat.completion",
+                    "model": req_json.get("model"),
+                    "choices": [{"index": 0, "message": {"role": "assistant", "content": "Agent OK"}, "finish_reason": "stop"}],
+                }).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        class FakeAgents(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                if self.path == "/v1/models":
+                    body = json.dumps({"object": "list", "data": [{"id": "agent/sarrera-analyst", "object": "model"}]}).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length") or "0")
+                req_json = json.loads(self.rfile.read(length).decode("utf-8"))
+                body = json.dumps({
+                    "id": "chatcmpl-ag-delegated",
+                    "object": "chat.completion",
+                    "model": req_json.get("model"),
+                    "choices": [{"index": 0, "message": {"role": "assistant", "content": "Delegated to substrate"}, "finish_reason": "stop"}],
+                }).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        up_srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeUpstream)
+        ag_srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeAgents)
+        disc_srv = ThreadingHTTPServer(("127.0.0.1", 0), disc_app.PrometheusDiscoveryHandler)
+        for s in (up_srv, ag_srv, disc_srv):
+            threading.Thread(target=s.serve_forever, daemon=True).start()
+
+        old_litellm = disc_app.LITELLM_HOST
+        old_agents = disc_app.AGENTS_HOST
+        disc_app.LITELLM_HOST = f"http://127.0.0.1:{up_srv.server_port}"
+        disc_app.AGENTS_HOST = f"http://127.0.0.1:{ag_srv.server_port}"
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{disc_srv.server_port}/v1/models", timeout=5) as r:
+                models = json.loads(r.read().decode("utf-8"))
+                ids = {m["id"] for m in models["data"]}
+                self.assertIn("basic-coder", ids)
+                self.assertIn("agent/sarrera-analyst", ids)
+
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{disc_srv.server_port}/v1/chat/completions",
+                data=json.dumps({
+                    "model": "agent/sarrera-analyst",
+                    "messages": [{"role": "user", "content": "Hello substrate"}],
+                }).encode("utf-8"),
+                method="POST",
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=5) as r:
+                self.assertEqual(r.headers.get("X-Sarrera-Agent-Substrate"), "true")
+                comp = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(comp["choices"][0]["message"]["content"], "Delegated to substrate")
+        finally:
+            disc_app.LITELLM_HOST = old_litellm
+            disc_app.AGENTS_HOST = old_agents
+            for s in (disc_srv, ag_srv, up_srv):
+                s.shutdown()
+                s.server_close()
 
 
 if __name__ == "__main__":

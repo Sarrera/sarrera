@@ -24,7 +24,7 @@ services:
   # REVERSE PROXY & TLS TERMINATION (Caddy + Sarrera Portal)
   # ============================================================================
   caddy:
-    image: cloudresources/sarrera-portal:1.12.1
+    image: cloudresources/sarrera-portal:1.13.0
     build:
       context: .
       dockerfile: Dockerfile
@@ -59,7 +59,7 @@ services:
   # LiteLLM or AD/LDAP, verifies TOTP server-side, and aggregates Langfuse tokens.
   # ============================================================================
   auth:
-    image: cloudresources/sarrera-auth:1.12.1
+    image: cloudresources/sarrera-auth:1.13.0
     build:
       context: ./services/auth
       dockerfile: Dockerfile
@@ -265,7 +265,7 @@ services:
   # Automatically queries LiteLLM and dynamically provides compute node targets
   # ============================================================================
   discovery:
-    image: cloudresources/sarrera-discovery:1.12.1
+    image: cloudresources/sarrera-discovery:1.13.0
     build:
       context: ./services/discovery
       dockerfile: Dockerfile
@@ -275,6 +275,7 @@ services:
       - LITELLM_HOST=http://litellm:4000
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-sk-master-platform-key-change-me}
       - AUTH_HOST=http://auth:8002
+      - AGENTS_HOST=http://agents:8003
       - GUARDRAILS_CONFIG_FILE=/data/sarrera_guardrails_config.json
       - ROUTER_CONFIG_FILE=/data/sarrera_router_config.json
       - MANAGER_HOST=${MANAGER_HOST:-http://192.168.252.46:9100}
@@ -322,7 +323,7 @@ services:
   # SARRERA AGENT SUBSTRATE SERVICE (Durable Runs, Approvals & Artifacts)
   # ============================================================================
   agents:
-    image: cloudresources/sarrera-agents:1.12.1
+    image: cloudresources/sarrera-agents:1.13.0
     build:
       context: ./services/agents
       dockerfile: Dockerfile
@@ -331,8 +332,13 @@ services:
     environment:
       - PORT=8003
       - AGENTS_DB_PATH=/data/sarrera_agents.db
+      - ANALYTICS_DB_PATH=/data/sarrera_analytics.db
       - INFERENCE_BASE_URL=http://discovery:8001/v1
       - AUTH_HOST=http://auth:8002
+      - MINIO_ENDPOINT=http://minio:9000
+      - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-minio_admin}
+      - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minio_password}
+      - MINIO_BUCKET=sarrera-agents
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-sk-master-platform-key-change-me}
     volumes:
       - agents_data:/data

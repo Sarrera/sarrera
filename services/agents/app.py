@@ -10,6 +10,7 @@ Zero-dependency Python 3.12 stdlib HTTP server exposing:
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -19,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
+import sandbox_runner as sandbox
 import substrate_engine as engine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -68,8 +70,8 @@ class AgentsHandler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or "0")
         if length <= 0:
             return {}
-        if length > 2 * 1024 * 1024:
-            raise engine.SubstrateError("Request body exceeds 2 MiB limit", status=413)
+        if length > 12 * 1024 * 1024:
+            raise engine.SubstrateError("Request body exceeds 12 MiB limit", status=413)
         raw = self.rfile.read(length)
         try:
             parsed = json.loads(raw.decode("utf-8"))
@@ -106,7 +108,7 @@ class AgentsHandler(BaseHTTPRequestHandler):
                 return self._send_json(200, {
                     "status": "ok",
                     "service": "sarrera-agents",
-                    "version": "1.12.1",
+                    "version": "1.13.0",
                     "zero_bypass": True,
                     "stats": st["stats"],
                 })
@@ -175,6 +177,9 @@ class AgentsHandler(BaseHTTPRequestHandler):
 
             if path == "/schedules":
                 return self._send_json(200, {"schedules": engine.list_schedules()})
+
+            if path == "/datasets":
+                return self._send_json(200, {"datasets": engine.list_datasets()})
 
             if path == "/v1/models":
                 agents = [a for a in engine.list_agents() if a["enabled"]]
@@ -248,6 +253,19 @@ class AgentsHandler(BaseHTTPRequestHandler):
                     run = engine.cancel_run(parts[2])
                     return self._send_json(200, {"status": "cancelled", "run": run})
 
+            if path.startswith("/runs/") and path.endswith("/fork"):
+                parts = path.split("/")
+                if len(parts) == 4:
+                    run = engine.fork_run(
+                        run_id=parts[2],
+                        prompt=str(body.get("prompt") or ""),
+                        actor=str(body.get("actor") or actor),
+                        user_groups=groups,
+                        dry_run=bool(body.get("dry_run", False)),
+                        bearer_token=bearer,
+                    )
+                    return self._send_json(200, {"status": "ok", "run": run})
+
             if path.startswith("/approvals/") and path.endswith("/decide"):
                 parts = path.split("/")
                 if len(parts) == 4:
@@ -284,10 +302,59 @@ class AgentsHandler(BaseHTTPRequestHandler):
                 )
                 return self._send_json(200, {"status": "ok", "document": doc})
 
+            if path == "/documents/upload":
+                fname = str(body.get("filename") or "").strip()
+                b64 = str(body.get("content_b64") or "").strip()
+                if not fname or not b64:
+                    raise engine.SubstrateError("Both 'filename' and 'content_b64' are required", status=400)
+                try:
+                    raw_bytes = base64.b64decode(b64, validate=True)
+                except Exception as exc:
+                    raise engine.SubstrateError(f"Invalid base64 content: {exc}", status=400)
+                doc = engine.upload_binary_document(
+                    filename=fname,
+                    raw_bytes=raw_bytes,
+                    owner=actor,
+                    title=str(body.get("title") or ""),
+                    mime_type=str(body.get("mime_type") or "application/octet-stream"),
+                )
+                return self._send_json(200, {"status": "ok", "document": doc})
+
+            if path == "/documents/search":
+                q = str(body.get("query") or "")
+                top_k = int(body.get("top_k") or 6)
+                return self._send_json(200, {"results": engine.search_documents_hybrid(q, top_k=top_k)})
+
             if path == "/documents/delete":
                 did = str(body.get("id") or "").strip()
                 deleted = engine.delete_document(did)
                 return self._send_json(200 if deleted else 404, {"status": "deleted" if deleted else "not_found"})
+
+            if path == "/datasets":
+                ds = engine.import_dataset(
+                    name=str(body.get("name") or ""),
+                    content=str(body.get("content") or ""),
+                    fmt=str(body.get("format") or "csv"),
+                    description=str(body.get("description") or ""),
+                    owner=actor,
+                )
+                return self._send_json(200, {"status": "ok", "dataset": ds})
+
+            if path == "/datasets/delete":
+                did = str(body.get("id") or "").strip()
+                deleted = engine.delete_dataset(did)
+                return self._send_json(200 if deleted else 404, {"status": "deleted" if deleted else "not_found"})
+
+            if path == "/datasets/query":
+                res = engine.execute_readonly_sql(str(body.get("sql") or ""), actor=actor)
+                return self._send_json(200, res)
+
+            if path == "/sandbox/eval":
+                try:
+                    res = sandbox.run_python_sandbox(str(body.get("code") or ""))
+                    return self._send_json(200, res)
+                except sandbox.SandboxSecurityError as exc:
+                    return self._send_json(400, {"ok": False, "error": str(exc)})
 
             if path == "/memories":
                 mem = engine.save_memory(
@@ -343,6 +410,9 @@ class AgentsHandler(BaseHTTPRequestHandler):
                     dry_run=bool(body.get("dry_run", False)),
                     bearer_token=bearer,
                 )
+                if bool(body.get("stream", False)):
+                    return self._stream_openai_completion(run)
+
                 return self._send_json(200, {
                     "id": f"chatcmpl-{run['id']}",
                     "object": "chat.completion",
@@ -388,6 +458,63 @@ class AgentsHandler(BaseHTTPRequestHandler):
         chunks.append(f"event: run_status\ndata: {final_evt}\n\n")
         payload = "".join(chunks).encode("utf-8")
 
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def _stream_openai_completion(self, run: Dict[str, Any]) -> None:
+        """Emit OpenAI-compatible SSE chat.completion.chunk stream for Open WebUI & IDEs."""
+        cmpl_id = f"chatcmpl-{run['id']}"
+        created = int(time.time())
+        model_id = f"agent/{run['agent_slug']}"
+        chunks: List[str] = []
+
+        def _push_chunk(delta: Dict[str, Any], finish: Optional[str] = None, extra: Optional[Dict[str, Any]] = None) -> None:
+            obj: Dict[str, Any] = {
+                "id": cmpl_id,
+                "object": "chat.completion.chunk",
+                "created": created,
+                "model": model_id,
+                "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+            }
+            if extra:
+                obj.update(extra)
+            chunks.append(f"data: {json.dumps(obj, ensure_ascii=False)}\n\n")
+
+        _push_chunk({"role": "assistant", "content": ""})
+
+        journal = run.get("journal") or []
+        if journal:
+            tools_line = ", ".join(f"{e['tool_name']} [{e['effect_id']}]" for e in journal)
+            _push_chunk({"content": f"> **Sarrera Agent Substrate** (`{model_id}`) · Effects: `{tools_line}`\n\n"})
+        if run.get("status") == "waiting_approval" and run.get("approvals"):
+            apr = run["approvals"][0]
+            _push_chunk({"content": f"> ⏸️ **Approval Required (`{apr['id']}`)**: review in Sarrera Portal (`/agents?tab=approvals`).\n\n"})
+
+        text = str(run.get("output") or "")
+        step = 180
+        for i in range(0, len(text), step):
+            _push_chunk({"content": text[i : i + step]})
+
+        finish_reason = "stop" if run.get("status") != "waiting_approval" else "tool_calls"
+        _push_chunk(
+            {},
+            finish=finish_reason,
+            extra={
+                "sarrera_substrate": {
+                    "run_id": run["id"],
+                    "status": run["status"],
+                    "step_count": run["step_count"],
+                    "tool_call_count": run["tool_call_count"],
+                }
+            },
+        )
+        chunks.append("data: [DONE]\n\n")
+
+        payload = "".join(chunks).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-cache")

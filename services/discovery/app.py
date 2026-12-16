@@ -17,6 +17,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 LITELLM_HOST = os.environ.get("LITELLM_HOST", "http://litellm:4000")
 LITELLM_KEY = os.environ.get("LITELLM_MASTER_KEY", "sk-master-platform-key-change-me")
 AUTH_HOST = os.environ.get("AUTH_HOST", "http://auth:8002")
+AGENTS_HOST = os.environ.get("AGENTS_HOST", "http://agents:8003").rstrip("/")
 PORT = int(os.environ.get("PORT", "8001"))
 CUSTOM_HOSTS_FILE = os.environ.get("CUSTOM_HOSTS_FILE", "/tmp/sarrera_custom_hosts.json")
 QOS_CONFIG_FILE = os.environ.get("QOS_CONFIG_FILE", "/tmp/sarrera_qos_config.json")
@@ -1269,6 +1270,50 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
         xff = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
         return xff or (self.headers.get("X-Real-IP") or "").strip() or self.client_address[0]
 
+    def _proxy_v1_agent_chat(self, body: dict, auth_header: str, ident: dict, gr: dict):
+        """Delegates `agent/<slug>` OpenAI /v1/chat/completions traffic to ai-agents after Guardrails DLP."""
+        upstream_url = f"{AGENTS_HOST}/v1/chat/completions"
+        payload_bytes = json.dumps(body).encode("utf-8")
+        up_req = urllib.request.Request(upstream_url, data=payload_bytes, method="POST")
+        up_req.add_header("Content-Type", "application/json")
+        up_req.add_header("Authorization", auth_header if auth_header else f"Bearer {LITELLM_KEY}")
+        if ident.get("user_email") or ident.get("user_id"):
+            up_req.add_header("X-User-Email", str(ident.get("user_email") or ident.get("user_id")))
+        if ident.get("groups"):
+            up_req.add_header("X-User-Groups", ",".join(str(g) for g in ident["groups"]))
+
+        try:
+            with urllib.request.urlopen(up_req, timeout=120) as up_resp:
+                ctype = up_resp.headers.get("Content-Type", "application/json")
+                self.send_response(up_resp.status)
+                self.send_header("Content-Type", ctype)
+                self.send_header("X-Sarrera-Agent-Substrate", "true")
+                self.send_header("X-Sarrera-Guardrails-Action", gr["decision"])
+                self.send_header("X-Sarrera-Guardrails-Scope", gr["scope_type"])
+                if "text/event-stream" in ctype.lower():
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    while True:
+                        chunk = up_resp.read(4096)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                else:
+                    raw = up_resp.read()
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+        except urllib.error.HTTPError as he:
+            err_body = he.read()
+            self.send_response(he.code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(err_body)))
+            self.end_headers()
+            self.wfile.write(err_body)
+        except Exception as exc:
+            self._send_json(502, {"error": {"message": f"Agent Substrate upstream error: {exc}"}})
+
     def _proxy_v1_get_to_litellm(self):
         """Transparently proxies GET /v1/* (e.g. /v1/models) to LiteLLM and injects virtual `sarrera-auto` model when enabled."""
         upstream_url = f"{LITELLM_HOST.rstrip('/')}{self.path}"
@@ -1281,12 +1326,12 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
                 raw = up_resp.read()
                 if req_path == "/v1/models":
                     try:
-                        rcfg = smart_router.load_router_config()
-                        if rcfg.get("enabled", True) and rcfg.get("expose_virtual_model", True):
-                            vm_id = str(rcfg.get("virtual_model_id") or "sarrera-auto").strip()
-                            parsed = json.loads(raw.decode("utf-8") or "{}")
-                            if isinstance(parsed, dict) and isinstance(parsed.get("data"), list):
-                                existing_ids = {str(item.get("id") or "") for item in parsed["data"] if isinstance(item, dict)}
+                        parsed = json.loads(raw.decode("utf-8") or "{}")
+                        if isinstance(parsed, dict) and isinstance(parsed.get("data"), list):
+                            existing_ids = {str(item.get("id") or "") for item in parsed["data"] if isinstance(item, dict)}
+                            rcfg = smart_router.load_router_config()
+                            if rcfg.get("enabled", True) and rcfg.get("expose_virtual_model", True):
+                                vm_id = str(rcfg.get("virtual_model_id") or "sarrera-auto").strip()
                                 if vm_id and vm_id not in existing_ids:
                                     parsed["data"].insert(0, {
                                         "id": vm_id,
@@ -1294,7 +1339,20 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
                                         "created": int(time.time()),
                                         "owned_by": "sarrera-smart-router",
                                     })
-                                    raw = json.dumps(parsed).encode("utf-8")
+                                    existing_ids.add(vm_id)
+                            # Expose governed Sarrera Agents (`agent/<slug>`) in Open WebUI & IDEs
+                            if AGENTS_HOST:
+                                try:
+                                    ag_req = urllib.request.Request(f"{AGENTS_HOST}/v1/models", method="GET")
+                                    with urllib.request.urlopen(ag_req, timeout=1.5) as ag_resp:
+                                        ag_data = json.loads(ag_resp.read().decode("utf-8") or "{}")
+                                        for item in (ag_data.get("data") or []):
+                                            if isinstance(item, dict) and item.get("id") and item["id"] not in existing_ids:
+                                                parsed["data"].append(item)
+                                                existing_ids.add(item["id"])
+                                except Exception:
+                                    pass
+                            raw = json.dumps(parsed).encode("utf-8")
                     except Exception:
                         pass
                 self.send_response(up_resp.status)
@@ -1440,6 +1498,10 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
         if gr["decision"] == "redact":
             body = gr["modified_body"]
             guardrails_redacted = True
+
+        # Step 1.5: Delegate `agent/<slug>` requests directly to Sarrera Agent Substrate
+        if model_name.startswith("agent/") and AGENTS_HOST:
+            return self._proxy_v1_agent_chat(body, auth_header, ident, gr)
 
         # Step 2: Sarrera Smart Model Router (Classification / Load-Balance / Override)
         with QOS_COND:
@@ -1784,7 +1846,7 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
 
         if path == "/health" or path == "":
-            self._send_json(200, {"status": "ok", "service": "sarrera-prometheus-discovery", "version": "1.12.1"})
+            self._send_json(200, {"status": "ok", "service": "sarrera-prometheus-discovery", "version": "1.13.0"})
             return
 
         if path.startswith("/v1/"):

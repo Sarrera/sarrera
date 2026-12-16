@@ -58,11 +58,13 @@ Instead of duplicating identity (Keycloak), object storage (SeaweedFS), or deplo
 | `calculator` | `safe` | Deterministic Python `ast` arithmetic evaluator (`round`, `abs`, `min`, `max` — never `eval()`). |
 | `document_outline` | `safe` | Returns heading/section indices and line ranges of workspace documents without dumping full text. |
 | `document_read_section` | `safe` | Reads only the requested section index from a workspace document. |
-| `document_search` | `safe` | Keyword search returning concise matching snippets across workspace documents. |
+| `document_search` | `safe` | Hybrid Lexical + 3-gram Vector Cosine RRF search across indexed document chunks. |
 | `memory_search` | `safe` | Searches stored long-term facts for the current `actor` subject. |
 | `artifact_read` | `safe` | Reads current version and metadata of a collaborative artifact. |
+| `sql_query_readonly` | `safe` | Executes read-only `SELECT` / `WITH` SQL queries on governed analytics datasets (`PRAGMA query_only = ON`). |
 | `memory_save` | `moderate` | Stores a durable fact in the user's long-term governed memory. |
 | `artifact_write` | `moderate` | Creates or updates a versioned artifact using optimistic concurrency (`expected_version`). |
+| `code_sandbox_eval` | `moderate` | Runs AST-validated Python analysis inside an isolated `python -I` subprocess with `resource.setrlimit`. |
 | `mcp_http_call` | `moderate` *(or connector risk)* | Invokes an SSRF-validated MCP/HTTP connector endpoint (`JSON-RPC 2.0`). |
 | `change_ticket_exec` | `destructive` | Governed operational change tool requiring Human-in-the-Loop approval when `risk >= threshold`. |
 
@@ -296,6 +298,38 @@ curl -sk https://sarrera.local/admin/agents/memories/erase \
 
 ---
 
+### Example 8: Binary Upload (PDF/DOCX/XLSX), Hybrid RRF Search, Sandbox & Read-Only SQL *(v1.13.0+)*
+
+> [!NOTE] **Available since v1.13.0.** Open WebUI and IDEs automatically discover `agent/<slug>` models via `GET /v1/models` on `discovery:8001` and stream OpenAI SSE chunks through Guardrails DLP.
+
+```bash
+# 1. Hybrid Lexical + Vector RRF Search across uploaded PDF/DOCX/XLSX/Markdown chunks
+curl -sk https://sarrera.local/admin/agents/documents/search \
+  -H "Cookie: sarrera_session=$SARRERA_SESSION" \
+  -H "Content-Type: application/json" \
+  -d '{"query": "Zero bypass Caddy TLS", "top_k": 5}'
+
+# 2. Isolated Python Sandbox (AST allowlist + python -I subprocess)
+curl -sk https://sarrera.local/admin/agents/sandbox/eval \
+  -H "Cookie: sarrera_session=$SARRERA_SESSION" \
+  -H "Content-Type: application/json" \
+  -d '{"code": "import statistics\nprint(round(statistics.mean([185, 210, 340]), 2))"}'
+
+# 3. Governed Read-Only SQL Analytics (PRAGMA query_only = ON)
+curl -sk https://sarrera.local/admin/agents/datasets/query \
+  -H "Cookie: sarrera_session=$SARRERA_SESSION" \
+  -H "Content-Type: application/json" \
+  -d '{"sql": "SELECT node, tier, requests FROM ds_sarrera_sla_metrics ORDER BY requests DESC"}'
+
+# 4. Branch (Fork) an existing run thread
+curl -sk https://sarrera.local/admin/agents/runs/run_REPLACE_ME/fork \
+  -H "Cookie: sarrera_session=$SARRERA_SESSION" \
+  -H "Content-Type: application/json" \
+  -d '{"prompt": "Now compute the cost delta at 15% growth", "dry_run": true}'
+```
+
+---
+
 ## 4. API Endpoint Reference (`/admin/agents/*` or `https://agents.<domain>/*`)
 
 | Method | Path | Purpose |
@@ -305,10 +339,12 @@ curl -sk https://sarrera.local/admin/agents/memories/erase \
 | `GET`/`POST` | `/agents`, `/agents/delete` | List, create/update, or delete governed agents. |
 | `GET` | `/tools` | List built-in `TOOL_CATALOG` with `ToolRisk` tiers and JSON schemas. |
 | `GET`/`POST` | `/connectors`, `/connectors/delete` | Manage SSRF-validated MCP/HTTP connectors. |
-| `GET`/`POST` | `/runs`, `/runs/<id>`, `/runs/<id>/stream`, `/runs/<id>/cancel` | Start runs, inspect Effect Journal, stream SSE events, or cancel runs. |
+| `GET`/`POST` | `/runs`, `/runs/<id>`, `/runs/<id>/stream`, `/runs/<id>/fork`, `/runs/<id>/cancel` | Start runs, inspect Effect Journal, stream SSE events, branch threads, or cancel runs. |
 | `GET`/`POST` | `/approvals`, `/approvals/<id>/decide` | Inspect HITL inbox and approve/reject suspended executions. |
 | `GET`/`POST` | `/artifacts`, `/artifacts/<id>` | Manage collaborative versioned artifacts (`409` on stale `expected_version`). |
-| `GET`/`POST` | `/documents`, `/documents/<id>/outline`, `/documents/delete` | Index Markdown docs and inspect section outlines. |
+| `GET`/`POST` | `/documents`, `/documents/upload`, `/documents/search`, `/documents/<id>/outline`, `/documents/delete` | Index Markdown or binary docs (PDF/DOCX/XLSX/PPTX/ODT/HTML/CSV) with MinIO S3 archival & hybrid RRF search. |
+| `GET`/`POST` | `/datasets`, `/datasets/query`, `/datasets/delete` | Import CSV/JSON datasets and run governed read-only SQL queries. |
+| `POST` | `/sandbox/eval` | Run AST-validated Python analysis inside an isolated `python -I` subprocess. |
 | `GET`/`POST` | `/memories`, `/memories/delete`, `/memories/erase` | Query, store, delete, or GDPR Art. 17 erase subject memories. |
 | `GET`/`POST` | `/schedules`, `/schedules/<id>/trigger`, `/schedules/delete` | Manage and manually trigger recurring agent tasks. |
-| `GET`/`POST` | `/v1/models`, `/v1/chat/completions` | OpenAI-compatible API exposing `agent/<slug>` models. |
+| `GET`/`POST` | `/v1/models`, `/v1/chat/completions` | OpenAI-compatible API (JSON & SSE streaming) exposing `agent/<slug>` models (also merged into `discovery:8001/v1/models`). |

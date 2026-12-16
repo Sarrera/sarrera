@@ -5,6 +5,7 @@ Run: python3 -m unittest discover -s services/agents -p "test_*.py" -v
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import sys
@@ -13,11 +14,14 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 import app as agents_app  # noqa: E402
+import document_intel as doc_intel  # noqa: E402
+import sandbox_runner as sandbox  # noqa: E402
 import substrate_engine as engine  # noqa: E402
 
 
@@ -41,17 +45,22 @@ class AgentSubstrateTests(unittest.TestCase):
         self._tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".db")
         self._tmp.close()
         os.unlink(self._tmp.name)
+        self._analytics_tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".db")
+        self._analytics_tmp.close()
+        os.unlink(self._analytics_tmp.name)
         engine.AGENTS_DB_PATH = self._tmp.name
+        engine.ANALYTICS_DB_PATH = self._analytics_tmp.name
         engine.AUTH_HOST = ""
         engine.INFERENCE_BASE_URL = "http://discovery:8001/v1"
         engine.reset_init_cache()
         engine.ensure_initialized()
 
     def tearDown(self):
-        for suffix in ("", "-wal", "-shm"):
-            p = self._tmp.name + suffix
-            if os.path.exists(p):
-                os.unlink(p)
+        for base_p in (self._tmp.name, self._analytics_tmp.name):
+            for suffix in ("", "-wal", "-shm"):
+                p = base_p + suffix
+                if os.path.exists(p):
+                    os.unlink(p)
 
     # 1. Default agent seeding + CRUD
     def test_default_agents_seeded_and_crud(self):
@@ -301,9 +310,121 @@ class AgentSubstrateTests(unittest.TestCase):
                 self.assertEqual(comp["object"], "chat.completion")
                 self.assertIn("20", comp["choices"][0]["message"]["content"])
                 self.assertEqual(comp["sarrera_substrate"]["status"], "completed")
+
+            # Streaming SSE OpenAI mode
+            s_req = urllib.request.Request(
+                f"{base}/v1/chat/completions",
+                data=json.dumps({
+                    "model": "agent/sarrera-analyst",
+                    "messages": [{"role": "user", "content": "Calcula 5 * 9"}],
+                    "stream": True,
+                    "dry_run": True,
+                }).encode("utf-8"),
+                method="POST",
+                headers={"Content-Type": "application/json", "X-User-Email": "dev@corp.es"},
+            )
+            with urllib.request.urlopen(s_req, timeout=5) as r:
+                self.assertIn("text/event-stream", r.headers.get("Content-Type", ""))
+                sse_body = r.read().decode("utf-8")
+                self.assertIn("chat.completion.chunk", sse_body)
+                self.assertIn("45", sse_body)
+                self.assertIn("data: [DONE]", sse_body)
         finally:
             srv.shutdown()
             srv.server_close()
+
+    # 11. Binary Document Extraction (DOCX/XLSX/PPTX/HTML/CSV/scanned PDF) + Hybrid RRF Search
+    def test_binary_document_extraction_and_hybrid_search(self):
+        # DOCX
+        docx_buf = io.BytesIO()
+        with zipfile.ZipFile(docx_buf, "w") as zf:
+            zf.writestr(
+                "word/document.xml",
+                '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                '<w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Architecture</w:t></w:r></w:p>'
+                '<w:p><w:r><w:t>Zero bypass gateway using Caddy.</w:t></w:r></w:p></w:body></w:document>',
+            )
+        docx_doc = engine.upload_binary_document("arch.docx", docx_buf.getvalue(), owner="alice")
+        self.assertEqual(docx_doc["format"], "docx")
+        self.assertFalse(docx_doc["needs_ocr"])
+
+        # XLSX
+        xlsx_buf = io.BytesIO()
+        with zipfile.ZipFile(xlsx_buf, "w") as zf:
+            zf.writestr("xl/sharedStrings.xml", '<sst><si><t>Node</t></si><si><t>GPU</t></si></sst>')
+            zf.writestr(
+                "xl/worksheets/sheet1.xml",
+                '<worksheet><sheetData><row><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>'
+                '<row><c r="A2"><v>47</v></c><c r="B2"><v>4090</v></c></row></sheetData></worksheet>',
+            )
+        xlsx_ext = doc_intel.extract_document("nodes.xlsx", xlsx_buf.getvalue())
+        self.assertIn("## Sheet 1", xlsx_ext["markdown"])
+        self.assertIn("4090", xlsx_ext["markdown"])
+
+        # PPTX
+        pptx_buf = io.BytesIO()
+        with zipfile.ZipFile(pptx_buf, "w") as zf:
+            zf.writestr("ppt/slides/slide1.xml", '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Keynote Sarrera</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>')
+        pptx_ext = doc_intel.extract_document("deck.pptx", pptx_buf.getvalue())
+        self.assertIn("Keynote Sarrera", pptx_ext["markdown"])
+
+        # HTML & CSV & Scanned PDF
+        html_ext = doc_intel.extract_document("page.html", b"<h1>Policy</h1><script>evil()</script><p>NIS2 rules</p>")
+        self.assertIn("# Policy", html_ext["markdown"])
+        self.assertNotIn("evil()", html_ext["markdown"])
+
+        csv_ext = doc_intel.extract_document("metrics.csv", b"col1,col2\na,10\n")
+        self.assertIn("| col1 | col2 |", csv_ext["markdown"])
+
+        pdf_ext = doc_intel.extract_document("scan.pdf", b"%PDF-1.4\n%binary-only-image-no-text\n%%EOF")
+        self.assertTrue(pdf_ext["needs_ocr"])
+
+        # Hybrid RRF Search
+        hits = engine.search_documents_hybrid("Zero bypass Caddy")
+        self.assertGreaterEqual(len(hits), 1)
+        self.assertEqual(hits[0]["document_id"], docx_doc["id"])
+
+    # 12. Isolated Python Sandbox (AST + python -I subprocess)
+    def test_python_sandbox_isolation(self):
+        res = sandbox.run_python_sandbox("import statistics\nprint(round(statistics.mean([10.0, 20.0, 30.0]), 1))")
+        self.assertTrue(res["ok"])
+        self.assertIn("20.0", res["stdout"])
+
+        for bad_code in (
+            "import os\nprint(os.listdir('.'))",
+            "open('/etc/passwd').read()",
+            "().__class__.__bases__[0].__subclasses__()",
+            "eval('1+1')",
+        ):
+            with self.assertRaises(sandbox.SandboxSecurityError):
+                sandbox.run_python_sandbox(bad_code)
+
+    # 13. Governed Read-Only SQL Analytics & Thread Branching (fork_run)
+    def test_readonly_sql_and_thread_forking(self):
+        ds = engine.import_dataset("Q4 Latency", "service,ms\nauth,12\ndiscovery,18\n")
+        self.assertEqual(ds["row_count"], 2)
+
+        q = engine.execute_readonly_sql(f'SELECT service, ms FROM "{ds["table_name"]}" ORDER BY ms DESC')
+        self.assertEqual(q["row_count"], 2)
+        self.assertEqual(q["rows"][0][0], "discovery")
+
+        for bad_sql in (
+            "DROP TABLE ds_sarrera_sla_metrics",
+            "ATTACH DATABASE '/tmp/x.db' AS x",
+            "PRAGMA table_info(ds_sarrera_sla_metrics)",
+            "SELECT 1; DELETE FROM ds_sarrera_sla_metrics",
+        ):
+            with self.assertRaises(engine.SubstrateError):
+                engine.execute_readonly_sql(bad_sql)
+
+        parent = engine.start_run("sarrera-analyst", "Consulta SQL del dataset SLA", actor="alice", user_groups=["admin"], dry_run=True)
+        self.assertEqual(parent["status"], "completed")
+        self.assertEqual(parent["journal"][0]["tool_name"], "sql_query_readonly")
+
+        forked = engine.fork_run(parent["id"], "Calcula 25 * 4", actor="alice", user_groups=["admin"], dry_run=True)
+        self.assertEqual(forked["parent_thread_id"], parent["thread_id"])
+        self.assertEqual(forked["status"], "completed")
+        self.assertIn("100", forked["output"])
 
 
 if __name__ == "__main__":

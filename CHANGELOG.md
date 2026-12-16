@@ -4,6 +4,19 @@ This document mirrors the official [Sarrera Documentation Changelog](docs/operat
 
 ---
 
+## [v1.13.0] — 2026-12-17
+
+### 🚀 Enhancements & New Features (MINOR)
+* **Agent Substrate Pro: Open WebUI `/v1` Streaming, Binary Docs + MinIO, Hybrid RRF Search, Code Sandbox & Read-Only SQL (`v1.13.0`)** — [docs](docs/governance-rbac/agent-substrate.md):
+  * **Universal Open WebUI & IDE `/v1` Integration (`services/discovery/app.py`, `services/agents/app.py`)**: `ai-discovery` now automatically merges `agent/<slug>` entries into `GET /v1/models` and delegates `agent/*` `/v1/chat/completions` requests (including standard OpenAI SSE `chat.completion.chunk` streaming) to `ai-agents` *after* Guardrails DLP inspection.
+  * **Binary Document Intelligence & MinIO S3 Archival (`services/agents/document_intel.py`, `POST /documents/upload`)**: Zero-dependency extractors for `.pdf` (FlateDecode + `needs_ocr` detection), `.docx`, `.xlsx`, `.pptx`, `.odt`, `.html`, and `.csv`, with pure-stdlib AWS SigV4 archival into MinIO (`sarrera-agents` bucket) and automatic section chunking.
+  * **Hybrid Lexical + Vector RRF Search (`POST /documents/search`)**: Combines BM25-style TF-IDF lexical scoring and character 3-gram cosine similarity via Reciprocal Rank Fusion (RRF).
+  * **Isolated Python Code Sandbox (`services/agents/sandbox_runner.py`, `code_sandbox_eval`, `POST /sandbox/eval`)**: AST import/builtin allowlist + isolated `python -I` subprocess with `resource.setrlimit` bounds (strictly non-root, no `SYS_ADMIN`).
+  * **Governed Read-Only SQL Analytics & Thread Branching (`sql_query_readonly`, `/datasets/*`, `POST /runs/<id>/fork`)**: Import CSV/JSON datasets into `sarrera_analytics.db`, query via `PRAGMA query_only = ON` (capped at 200 rows + SIEM logging), and fork any conversation thread with full message lineage.
+  * **Collaborative Workbench Upgrades (`AgentsView`)**: Added Split Editor | Live Preview + 1-click Version Restore on artifacts, Run Thread Forking, Binary PDF/Office upload, Hybrid Search bar, and a Read-Only SQL Console.
+
+---
+
 ## [v1.12.1] — 2026-12-16
 
 ### 📚 Documentation & Examples (PATCH)

@@ -47,7 +47,7 @@ class ApiConstants {
   static const String prometheusQuery = '$prometheusBase/api/v1/query';
 
   // Platform Versioning (SemVer: MAJOR.MINOR.PATCH)
-  static const String appVersion = 'v1.12.1';
+  static const String appVersion = 'v1.13.0';
 
   // Navigation Links & URLs
   static const String docsUrl = 'https://sarrera.github.io/sarrera/';
