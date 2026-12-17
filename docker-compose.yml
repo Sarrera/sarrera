@@ -14,6 +14,7 @@ volumes:
   caddy_data:
   caddy_config:
   ollama_data:
+  magnitude_data:
   prometheus_data:
   auth_data:
   discovery_data:
@@ -24,7 +25,7 @@ services:
   # REVERSE PROXY & TLS TERMINATION (Caddy + Sarrera Portal)
   # ============================================================================
   caddy:
-    image: cloudresources/sarrera-portal:1.14.0
+    image: cloudresources/sarrera-portal:1.15.0
     build:
       context: .
       dockerfile: Dockerfile
@@ -59,7 +60,7 @@ services:
   # LiteLLM or AD/LDAP, verifies TOTP server-side, and aggregates Langfuse tokens.
   # ============================================================================
   auth:
-    image: cloudresources/sarrera-auth:1.14.0
+    image: cloudresources/sarrera-auth:1.15.0
     build:
       context: ./services/auth
       dockerfile: Dockerfile
@@ -194,6 +195,7 @@ services:
       - GPU_PREMIUM_HOST=${GPU_PREMIUM_HOST:-http://192.168.252.47:11434}
       - GPU_ENTRY_HOST=${GPU_ENTRY_HOST:-http://192.168.252.47:11434}
       - CPU_CLUSTER_HOST=${CPU_CLUSTER_HOST:-http://192.168.252.50:11434}
+      - MAGNITUDE_HOST=${MAGNITUDE_HOST:-}
     volumes:
       - ./config/litellm-config.yaml:/app/config.yaml:ro
     command: ["--config", "/app/config.yaml", "--port", "4000"]
@@ -261,11 +263,31 @@ services:
           - gpu-premium-node
 
   # ============================================================================
+  # LOCAL INFERENCE NODE (Magnitude - Optional Tiered GPU+RAM+NVMe MoE Profile)
+  # Official Apache-2.0 multi-arch image running non-root (UID 1000) on :10100.
+  # Start with: docker compose --profile local-magnitude up -d
+  # ============================================================================
+  magnitude-local:
+    image: magnitudedev/magnitude:latest
+    container_name: ai-magnitude-local
+    profiles:
+      - local-magnitude
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:10100:10100"
+    volumes:
+      - magnitude_data:/data
+    networks:
+      ai-backend:
+        aliases:
+          - magnitude-node
+
+  # ============================================================================
   # PROMETHEUS TARGET DISCOVERY SERVICE
   # Automatically queries LiteLLM and dynamically provides compute node targets
   # ============================================================================
   discovery:
-    image: cloudresources/sarrera-discovery:1.14.0
+    image: cloudresources/sarrera-discovery:1.15.0
     build:
       context: ./services/discovery
       dockerfile: Dockerfile
@@ -282,6 +304,7 @@ services:
       - GPU_PREMIUM_HOST=${GPU_PREMIUM_HOST:-http://192.168.252.47:11434}
       - GPU_ENTRY_HOST=${GPU_ENTRY_HOST:-http://192.168.252.47:11434}
       - CPU_CLUSTER_HOST=${CPU_CLUSTER_HOST:-http://192.168.252.50:11434}
+      - MAGNITUDE_HOST=${MAGNITUDE_HOST:-}
       - PORT=8001
     volumes:
       - discovery_data:/data
@@ -323,7 +346,7 @@ services:
   # SARRERA AGENT SUBSTRATE SERVICE (Durable Runs, Approvals & Artifacts)
   # ============================================================================
   agents:
-    image: cloudresources/sarrera-agents:1.14.0
+    image: cloudresources/sarrera-agents:1.15.0
     build:
       context: ./services/agents
       dockerfile: Dockerfile

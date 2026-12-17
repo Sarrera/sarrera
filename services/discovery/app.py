@@ -19,7 +19,11 @@ LITELLM_KEY = os.environ.get("LITELLM_MASTER_KEY", "sk-master-platform-key-chang
 AUTH_HOST = os.environ.get("AUTH_HOST", "http://auth:8002")
 AGENTS_HOST = os.environ.get("AGENTS_HOST", "http://agents:8003").rstrip("/")
 PORT = int(os.environ.get("PORT", "8001"))
-CUSTOM_HOSTS_FILE = os.environ.get("CUSTOM_HOSTS_FILE", "/tmp/sarrera_custom_hosts.json")
+_DEFAULT_DISCOVERY_DATA_DIR = "/data" if os.path.isdir("/data") and os.access("/data", os.W_OK) else "/tmp"
+CUSTOM_HOSTS_FILE = os.environ.get(
+    "CUSTOM_HOSTS_FILE",
+    os.path.join(_DEFAULT_DISCOVERY_DATA_DIR, "sarrera_custom_hosts.json"),
+)
 QOS_CONFIG_FILE = os.environ.get("QOS_CONFIG_FILE", "/tmp/sarrera_qos_config.json")
 
 # Active or recent model pull tasks: key = f"{host}|{model}"
@@ -157,17 +161,55 @@ def resolve_api_base(api_base: str) -> str:
     return cleaned
 
 
-def normalize_api_base(api_base: str) -> str:
+def detect_node_engine(api_base: str, explicit_engine: str = "") -> str:
+    """Detect inference backend engine ('ollama' or 'magnitude') from override or URL."""
+    exp = (explicit_engine or "").strip().lower()
+    if exp in ("ollama", "magnitude"):
+        return exp
+    resolved = resolve_api_base(api_base).strip()
+    if not resolved:
+        return "ollama"
+    if not resolved.startswith("http://") and not resolved.startswith("https://"):
+        resolved_parse = f"http://{resolved}"
+    else:
+        resolved_parse = resolved
+    parsed = urlparse(resolved_parse)
+    host = (parsed.hostname or "").lower()
+    path = (parsed.path or "").lower()
+    if parsed.port == 10100 or "/inference/v1" in path or "/inference/anthropic" in path or "magnitude" in host:
+        return "magnitude"
+    return "ollama"
+
+
+def _magnitude_root_url(api_base: str) -> str:
+    resolved = normalize_api_base(api_base, engine="magnitude")
+    parsed = urlparse(resolved)
+    scheme = parsed.scheme or "http"
+    host = parsed.hostname or ""
+    port = parsed.port or 10100
+    return f"{scheme}://{host}:{port}"
+
+
+def normalize_api_base(api_base: str, engine: str = "") -> str:
     resolved = resolve_api_base(api_base).rstrip("/")
     if not resolved:
         return ""
     if not resolved.startswith("http://") and not resolved.startswith("https://"):
         resolved = f"http://{resolved}"
+    eng = detect_node_engine(resolved, engine)
     parsed = urlparse(resolved)
     host = parsed.hostname or ""
     port = parsed.port
+    scheme = parsed.scheme or "http"
+    if eng == "magnitude":
+        eff_port = 10100 if (not port or port in (9100, 8080)) else port
+        path = (parsed.path or "").rstrip("/")
+        if not path:
+            path = "/inference/v1"
+        elif path.endswith("/inference/anthropic"):
+            path = path[: -len("/inference/anthropic")] + "/inference/v1"
+        return f"{scheme}://{host}:{eff_port}{path}"
     if not port or port == 9100 or port == 8080:
-        scheme = parsed.scheme or "http"
         return f"{scheme}://{host}:11434"
     return resolved
 
@@ -233,11 +275,13 @@ def probe_ollama_node(api_base: str, timeout=3.0):
 
     if not reachable:
         return {
+            "engine": "ollama",
             "reachable": False,
             "api_base": resolved,
             "models": [],
             "models_detail": [],
             "running_models": [],
+            "capabilities": {},
             "error": str(last_err),
         }
 
@@ -282,14 +326,116 @@ def probe_ollama_node(api_base: str, timeout=3.0):
         pass
 
     return {
+        "engine": "ollama",
         "reachable": True,
         "latency_ms": latency_ms,
         "version": version_data.get("version", "unknown"),
         "models": models,
         "models_detail": models_detail,
         "running_models": running_models,
+        "capabilities": {},
         "api_base": resolved,
     }
+
+
+def probe_magnitude_node(api_base: str, timeout=3.0):
+    """Probes a Magnitude node via OpenAI-compatible GET /inference/v1/models."""
+    resolved = normalize_api_base(api_base, engine="magnitude")
+    manager_host = extract_host(os.environ.get("MANAGER_HOST", ""))
+    target_host = extract_host(resolved)
+    candidates = [resolved]
+    if manager_host and target_host == manager_host:
+        candidates.append("http://ai-magnitude-local:10100/inference/v1")
+
+    payload = {}
+    latency_ms = 0
+    version_str = "magnitude"
+    last_err = None
+    reachable = False
+
+    for cand in candidates:
+        start = time.monotonic()
+        try:
+            req = urllib.request.Request(f"{cand.rstrip('/')}/models")
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                latency_ms = int((time.monotonic() - start) * 1000)
+                payload = json.loads(resp.read().decode("utf-8") or "{}")
+                ver_hdr = resp.headers.get("X-Magnitude-Version") or ""
+                if isinstance(payload, dict) and payload.get("version"):
+                    version_str = str(payload["version"])
+                elif ver_hdr:
+                    version_str = ver_hdr.strip()
+                reachable = True
+                break
+        except Exception as e:
+            last_err = e
+
+    root_url = _magnitude_root_url(resolved)
+    caps = {
+        "tiered_memory": "GPU+RAM+NVMe",
+        "shared_prefix_cache": True,
+        "anthropic_api": f"{root_url}/inference/anthropic",
+        "web_ui": root_url,
+    }
+
+    if not reachable:
+        return {
+            "engine": "magnitude",
+            "reachable": False,
+            "api_base": resolved,
+            "models": [],
+            "models_detail": [],
+            "running_models": [],
+            "capabilities": caps,
+            "error": str(last_err),
+        }
+
+    models = []
+    models_detail = []
+    running_models = []
+    raw_items = payload.get("data", []) if isinstance(payload, dict) else []
+    for m in raw_items:
+        if not isinstance(m, dict):
+            continue
+        m_id = str(m.get("id") or "").strip()
+        if not m_id:
+            continue
+        models.append(m_id)
+        size_b = int(m.get("size_bytes") or m.get("size") or 0)
+        models_detail.append({
+            "name": m_id,
+            "size_bytes": size_b,
+            "modified_at": str(m.get("created") or ""),
+            "family": str(m.get("owned_by") or "magnitude"),
+            "parameter_size": str(m.get("parameter_size") or ""),
+            "quantization_level": str(m.get("quantization_level") or "GGUF"),
+        })
+        running_models.append({
+            "name": m_id,
+            "size_bytes": size_b,
+            "size_vram": int(m.get("vram_bytes") or 0),
+            "expires_at": "",
+        })
+
+    return {
+        "engine": "magnitude",
+        "reachable": True,
+        "latency_ms": latency_ms,
+        "version": version_str,
+        "models": models,
+        "models_detail": models_detail,
+        "running_models": running_models,
+        "capabilities": caps,
+        "api_base": resolved,
+    }
+
+
+def probe_inference_node(api_base: str, engine: str = "", timeout=3.0):
+    """Unified prober supporting both Ollama (:11434) and Magnitude (:10100)."""
+    eng = detect_node_engine(api_base, engine)
+    if eng == "magnitude":
+        return probe_magnitude_node(api_base, timeout=timeout)
+    return probe_ollama_node(api_base, timeout=timeout)
 
 
 def fetch_litellm_models():
@@ -334,24 +480,27 @@ def get_registered_nodes():
 
     # 1. Static / Environment cluster nodes first so canonical names (sarrera-node-1, etc.) win
     env_nodes = [
-        ("sarrera-node-1", os.environ.get("MANAGER_HOST", ""), "control-plane"),
-        ("sarrera-node-2", os.environ.get("GPU_ENTRY_HOST", ""), "gpu-worker"),
-        ("sarrera-node-3", os.environ.get("CPU_CLUSTER_HOST", ""), "cpu-worker"),
-        ("gpu-premium", os.environ.get("GPU_PREMIUM_HOST", ""), "gpu-premium"),
+        ("sarrera-node-1", os.environ.get("MANAGER_HOST", ""), "control-plane", "ollama"),
+        ("sarrera-node-2", os.environ.get("GPU_ENTRY_HOST", ""), "gpu-worker", "ollama"),
+        ("sarrera-node-3", os.environ.get("CPU_CLUSTER_HOST", ""), "cpu-worker", "ollama"),
+        ("gpu-premium", os.environ.get("GPU_PREMIUM_HOST", ""), "gpu-premium", "ollama"),
+        ("magnitude-node", os.environ.get("MAGNITUDE_HOST", ""), "magnitude-worker", "magnitude"),
     ]
-    for default_name, env_base, role in env_nodes:
+    for default_name, env_base, role, default_eng in env_nodes:
         if not env_base:
             continue
         host = extract_host(env_base)
         if not host or host in IGNORE_HOSTS or host in seen_hosts:
             continue
         seen_hosts.add(host)
+        eng = detect_node_engine(env_base, default_eng)
         nodes.append({
             "host": host,
             "node_name": default_name,
-            "api_base": normalize_api_base(env_base),
+            "api_base": normalize_api_base(env_base, engine=eng),
             "role": role,
             "source": "cluster-env",
+            "engine": eng,
         })
 
     # 2. Custom registered hosts
@@ -361,12 +510,14 @@ def get_registered_nodes():
         if not host or host in IGNORE_HOSTS or host in seen_hosts:
             continue
         seen_hosts.add(host)
+        eng = detect_node_engine(raw_base or host, ch.get("engine", ""))
         nodes.append({
             "host": host,
             "node_name": ch.get("node_name") or host,
-            "api_base": normalize_api_base(raw_base or host),
+            "api_base": normalize_api_base(raw_base or host, engine=eng),
             "role": ch.get("role", "worker-node"),
             "source": "custom",
+            "engine": eng,
         })
 
     # 3. Any additional hosts referenced in LiteLLM routes
@@ -381,19 +532,21 @@ def get_registered_nodes():
             continue
 
         seen_hosts.add(host)
+        eng = detect_node_engine(resolved_base)
         nodes.append({
             "host": host,
             "node_name": model_name,
-            "api_base": normalize_api_base(resolved_base),
+            "api_base": normalize_api_base(resolved_base, engine=eng),
             "role": "litellm-route",
             "source": "litellm",
+            "engine": eng,
         })
 
     return nodes
 
 
 def get_hosts_inventory():
-    """Returns full inventory of all compute hosts, their installed Ollama models, and LiteLLM routes."""
+    """Returns full inventory of all compute hosts, their installed Ollama/Magnitude models, and LiteLLM routes."""
     litellm_items = fetch_litellm_models()
     nodes = get_registered_nodes()
     manager_host = extract_host(os.environ.get("MANAGER_HOST", ""))
@@ -407,7 +560,7 @@ def get_hosts_inventory():
         host = extract_host(resolved_base)
         if not host:
             continue
-        if host == "ai-ollama-local" and manager_host:
+        if host in ("ai-ollama-local", "ai-magnitude-local") and manager_host:
             host = manager_host
         raw_model = params.get("model", "")
         backend_model = raw_model.split("/", 1)[1] if "/" in raw_model else raw_model
@@ -430,7 +583,8 @@ def get_hosts_inventory():
     for n in nodes:
         host = n["host"]
         api_base = n["api_base"]
-        probe = probe_ollama_node(api_base, timeout=2.5)
+        eng = n.get("engine", "ollama")
+        probe = probe_inference_node(api_base, engine=eng, timeout=2.5)
         host_pulls = [
             v for k, v in pulls_snapshot.items() if k.startswith(f"{host}|")
         ]
@@ -440,6 +594,8 @@ def get_hosts_inventory():
             "api_base": probe.get("api_base") or api_base,
             "role": n.get("role", "worker-node"),
             "source": n.get("source", "cluster"),
+            "engine": probe.get("engine") or eng,
+            "capabilities": probe.get("capabilities") or {},
             "reachable": probe.get("reachable", False),
             "latency_ms": probe.get("latency_ms"),
             "version": probe.get("version", "unknown"),
@@ -789,7 +945,10 @@ def _find_candidate_hosts_for_model(model_name: str, inv_hosts: list) -> list:
         installed = h.get("models") or []
         if any(r.get("model_name") == model_name or r.get("backend_model") == model_name for r in routes):
             matched.append(h)
-        elif model_name in installed or (model_name.startswith("ollama/") and model_name.split("/", 1)[1] in installed):
+        elif (
+            model_name in installed
+            or ((model_name.startswith("ollama/") or model_name.startswith("openai/")) and model_name.split("/", 1)[1] in installed)
+        ):
             matched.append(h)
     if matched:
         return matched
@@ -1848,7 +2007,7 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
 
         if path == "/health" or path == "":
-            self._send_json(200, {"status": "ok", "service": "sarrera-prometheus-discovery", "version": "1.14.0"})
+            self._send_json(200, {"status": "ok", "service": "sarrera-prometheus-discovery", "version": "1.15.0"})
             return
 
         if path.startswith("/v1/"):
@@ -1897,10 +2056,11 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
 
         if path == "/ping":
             target_url = (query.get("url") or [""])[0].strip()
+            eng = (query.get("engine") or [""])[0].strip()
             if not target_url:
                 self._send_json(400, {"error": "Missing 'url' query parameter"})
                 return
-            result = probe_ollama_node(target_url)
+            result = probe_inference_node(target_url, engine=eng)
             self._send_json(200 if result.get("reachable") else 502, result)
             return
 
@@ -1963,6 +2123,7 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
                     "os.environ/GPU_PREMIUM_HOST": os.environ.get("GPU_PREMIUM_HOST", ""),
                     "os.environ/GPU_ENTRY_HOST": os.environ.get("GPU_ENTRY_HOST", ""),
                     "os.environ/CPU_CLUSTER_HOST": os.environ.get("CPU_CLUSTER_HOST", ""),
+                    "os.environ/MAGNITUDE_HOST": os.environ.get("MAGNITUDE_HOST", ""),
                 }
             })
             return
@@ -2256,10 +2417,12 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
             node_name = (body.get("node_name") or "").strip()
             api_base = (body.get("api_base") or "").strip()
             role = (body.get("role") or "worker-node").strip()
+            raw_engine = (body.get("engine") or "").strip().lower()
             if not api_base:
                 self._send_json(400, {"error": "Missing 'api_base'"})
                 return
-            normalized = normalize_api_base(api_base)
+            eng = detect_node_engine(api_base, raw_engine)
+            normalized = normalize_api_base(api_base, engine=eng)
             host = extract_host(normalized)
             if not host:
                 self._send_json(400, {"error": "Could not extract valid host/IP from 'api_base'"})
@@ -2271,11 +2434,12 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
                 "node_name": node_name or host,
                 "api_base": normalized,
                 "role": role,
+                "engine": eng,
             })
             save_custom_hosts(custom)
-            probe = probe_ollama_node(normalized)
+            probe = probe_inference_node(normalized, engine=eng)
             get_hosts_inventory()
-            self._send_json(200, {"status": "registered", "host": host, "probe": probe})
+            self._send_json(200, {"status": "registered", "host": host, "engine": eng, "probe": probe})
             return
 
         if path == "/hosts/delete":
@@ -2290,10 +2454,21 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
         if path == "/hosts/pull":
             api_base = (body.get("api_base") or "").strip()
             model_name = (body.get("model") or "").strip()
+            raw_engine = (body.get("engine") or "").strip().lower()
             if not api_base or not model_name:
                 self._send_json(400, {"error": "Both 'api_base' and 'model' are required"})
                 return
-            normalized = normalize_api_base(api_base)
+            eng = detect_node_engine(api_base, raw_engine)
+            if eng == "magnitude":
+                self._send_json(400, {
+                    "error": (
+                        "Magnitude manages GGUF/MoE pulls via its Web UI (:10100) or CLI: "
+                        f"docker exec ai-magnitude-local magnitude pull {model_name}"
+                    ),
+                    "engine": "magnitude",
+                })
+                return
+            normalized = normalize_api_base(api_base, engine=eng)
             host = extract_host(normalized)
             t = threading.Thread(
                 target=_run_background_pull,
@@ -2316,10 +2491,21 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
         if path == "/hosts/delete-model":
             api_base = (body.get("api_base") or "").strip()
             model_name = (body.get("model") or "").strip()
+            raw_engine = (body.get("engine") or "").strip().lower()
             if not api_base or not model_name:
                 self._send_json(400, {"error": "Both 'api_base' and 'model' are required"})
                 return
-            normalized = normalize_api_base(api_base)
+            eng = detect_node_engine(api_base, raw_engine)
+            if eng == "magnitude":
+                self._send_json(400, {
+                    "error": (
+                        "Magnitude manages model removal via its Web UI (:10100) or CLI: "
+                        f"docker exec ai-magnitude-local magnitude rm {model_name}"
+                    ),
+                    "engine": "magnitude",
+                })
+                return
+            normalized = normalize_api_base(api_base, engine=eng)
             url = f"{resolve_ollama_action_url(normalized)}/api/delete"
             payload = json.dumps({"name": model_name}).encode("utf-8")
             req = urllib.request.Request(url, data=payload, method="DELETE")

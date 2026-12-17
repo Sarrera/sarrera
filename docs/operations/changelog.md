@@ -4,6 +4,16 @@ All notable changes to the Sarrera Edge Gateway and Governance Platform are docu
 
 ---
 
+## [v1.15.0] — 2026-12-17
+
+### ⚡ Enhancements & New Features (MINOR)
+* **Native Magnitude Inference Backend Integration (`services/discovery/app.py`, `docker-compose.yml`, `NodesView`)** — [docs](../infrastructure/inference-nodes.md):
+  * **Multi-Engine Discovery & Probing (`probe_magnitude_node`, `probe_inference_node`, `detect_node_engine`)**: Added native support for [Magnitude](https://github.com/magnitudedev/magnitude) (`magnitudedev/magnitude`, Apache-2.0, non-root `UID 1000`, `:10100/inference/v1`) alongside Ollama (`:11434`). Probes `/inference/v1/models`, reports tiered `GPU+RAM+NVMe` & `shared_prefix_cache` capabilities, strips both `ollama/` and `openai/` prefixes during Smart Router & QoS host matching, persists custom hosts under `/data` when writable, and returns helpful CLI/Web UI guidance on `/hosts/pull` & `/hosts/delete-model`.
+  * **Docker Compose Profile & LiteLLM Routing (`docker-compose.yml`, `config/litellm-config.yaml`)**: Added optional `--profile local-magnitude` (`ai-magnitude-local` on `:10100` with `magnitude_data:/data`) and `MAGNITUDE_HOST` propagation into `litellm` and `discovery` (`GET /targets/all` `env_map`).
+  * **Compute Nodes Portal Support (`HostModel`, `NodeRepository`, `NodesView`)**: Added engine selector (`Ollama (:11434)` vs `Magnitude (:10100)`), `MAGNITUDE · GPU+RAM+NVMe` badges, Management dialog (`docker exec ai-magnitude-local magnitude pull <model>`), and automatic `openai/` + `api_key` LiteLLM route publishing.
+
+---
+
 ## [v1.14.0] — 2026-12-17
 
 ### 🚀 Enhancements & New Features (MINOR)

@@ -36,6 +36,17 @@ model_list:
       input_cost_per_token: 0.00001
       output_cost_per_token: 0.00001
 
+  # --- OPTIONAL NATIVE MAGNITUDE WORKER (GPU + RAM + NVMe MoE / Shared Prefix Cache) ---
+  # Uncomment and set MAGNITUDE_HOST=http://<host>:10100/inference/v1 (or http://ai-magnitude-local:10100/inference/v1)
+  # - model_name: magnitude-moe
+  #   litellm_params:
+  #     model: openai/qwen3-coder-30b-a3b
+  #     api_base: os.environ/MAGNITUDE_HOST
+  #     api_key: magnitude-local
+  #     rpm: 120
+  #     input_cost_per_token: 0.00001
+  #     output_cost_per_token: 0.00001
+
 router_settings:
   routing_strategy: "least-busy"
   timeout: 45

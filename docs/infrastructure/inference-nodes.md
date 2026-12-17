@@ -115,6 +115,26 @@ docker run --gpus all \
 
 ---
 
+## 3.1 Native Magnitude Inference Backend (GPU + RAM + NVMe)
+
+> [!NOTE] **Available since v1.15.0.**
+
+[Magnitude](https://github.com/magnitudedev/magnitude) (`magnitudedev/magnitude`, Apache-2.0, non-root `UID 1000`, port `10100`) is integrated natively as a first-class Sarrera inference backend alongside Ollama. It spreads large sparse MoE weights across GPU VRAM, system RAM, and read-only NVMe SSD prefetching, compiles chip-tuned kernels, and exposes shared prefix caching—making it an ideal match for Sarrera `v1.14.0+` **KV-Cache Sticky Session Routing** (`X-Sarrera-Session-Id`).
+
+### Starting the Optional Local Magnitude Container
+```bash
+docker compose --profile local-magnitude up -d
+# Or point MAGNITUDE_HOST in .env to a remote Mac/PC/Linux Magnitude worker:
+# MAGNITUDE_HOST=http://192.168.252.60:10100/inference/v1
+```
+
+### Registering & Publishing Magnitude Models in Sarrera
+1. Open **Compute Nodes → Hosts & Inventory** in the Sarrera Admin Portal and click **Add Host**.
+2. Select **Magnitude (`:10100 · GPU+RAM+NVMe + Prefix Cache`)** as the inference engine and enter `http://<host>:10100/inference/v1`.
+3. `ai-discovery` probes `GET /inference/v1/models`, surfaces `MAGNITUDE · GPU+RAM+NVMe` telemetry badges, and allows one-click LiteLLM publishing using the `openai/<model_id>` prefix (with automatic `api_key: magnitude-local` injection).
+
+---
+
 ## 4. Registering Nodes in Sarrera
 
 Once your inference nodes are reachable over your internal network:

@@ -1142,8 +1142,8 @@ class _NodesViewState extends ConsumerState<NodesView> {
         children: [
           _buildFlowStepBadge(
             step: '1',
-            title: 'Máquina / Host Ollama',
-            subtitle: 'Cada servidor o VM (ej. sarrera-node-1/2/3) tiene modelos descargados en su motor Ollama (:11434).',
+            title: 'Máquina / Host de Inferencia',
+            subtitle: 'Cada servidor o VM (ej. sarrera-node-1/2/3) sirve modelos en Ollama (:11434) o Magnitude (:10100 · GPU+RAM+NVMe).',
             icon: Icons.dns_rounded,
             color: AppTheme.secondary,
           ),
@@ -1312,11 +1312,24 @@ class _NodesViewState extends ConsumerState<NodesView> {
                             ),
                             child: Text(
                               host.reachable
-                                  ? 'ONLINE · ${host.latencyMs ?? 0}ms · Ollama v${host.version}'
+                                  ? 'ONLINE · ${host.latencyMs ?? 0}ms · ${host.engineLabel} v${host.version}'
                                   : 'OFFLINE / UNREACHABLE',
                               style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: statusColor),
                             ),
                           ),
+                          if (host.isMagnitude)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: AppTheme.secondary.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: AppTheme.secondary.withValues(alpha: 0.4)),
+                              ),
+                              child: Text(
+                                'MAGNITUDE · GPU+RAM+NVMe',
+                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.secondary),
+                              ),
+                            ),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
@@ -1344,7 +1357,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                       ),
                       const SizedBox(height: 4),
                       SelectableText(
-                        'Host IP: ${host.host}  ·  Ollama API: ${host.apiBase}',
+                        'Host IP: ${host.host}  ·  ${host.engineLabel} API: ${host.apiBase}',
                         style: TextStyle(fontFamily: 'monospace', fontSize: 12, color: AppTheme.textMuted),
                       ),
                     ],
@@ -1355,9 +1368,11 @@ class _NodesViewState extends ConsumerState<NodesView> {
                   runSpacing: 8,
                   children: [
                     ElevatedButton.icon(
-                      onPressed: () => _showPullModelDialog(context, host),
-                      icon: const Icon(Icons.download_rounded, size: 16),
-                      label: const Text('+ Descargar Modelo (Pull)'),
+                      onPressed: () => host.isMagnitude
+                          ? _showMagnitudeInfoDialog(context, host)
+                          : _showPullModelDialog(context, host),
+                      icon: Icon(host.isMagnitude ? Icons.bolt_rounded : Icons.download_rounded, size: 16),
+                      label: Text(host.isMagnitude ? 'Gestionar en Magnitude (:10100)' : '+ Descargar Modelo (Pull)'),
                     ),
                     OutlinedButton.icon(
                       onPressed: () {
@@ -1694,9 +1709,62 @@ class _NodesViewState extends ConsumerState<NodesView> {
     }
   }
 
+  void _showMagnitudeInfoDialog(BuildContext context, HostModel host) {
+    final webUi = (host.capabilities['web_ui'] ?? 'http://${host.host}:10100').toString();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.bolt_rounded, color: AppTheme.secondary),
+            const SizedBox(width: 10),
+            Expanded(child: Text('Motor Magnitude en ${host.nodeName}')),
+          ],
+        ),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Magnitude ejecuta modelos MoE distribuidos entre GPU + RAM + NVMe con caché de prefijo compartida y auto-tuning por chip.',
+                style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              Text('Web UI / Descargas GGUF:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.textPrimary)),
+              const SizedBox(height: 4),
+              SelectableText(webUi, style: TextStyle(fontFamily: 'monospace', fontSize: 12, color: AppTheme.secondary)),
+              const SizedBox(height: 12),
+              Text('CLI (contenedor local):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.textPrimary)),
+              const SizedBox(height: 4),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppTheme.background,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppTheme.surfaceBorder),
+                ),
+                child: const SelectableText(
+                  'docker exec ai-magnitude-local magnitude pull <model>',
+                  style: TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar')),
+        ],
+      ),
+    );
+  }
+
   void _showRegisterHostDialog(BuildContext context) {
     final nameCtrl = TextEditingController(text: 'sarrera-node-4');
     final apiBaseCtrl = TextEditingController(text: 'http://192.168.252.60:11434');
+    String engine = 'ollama';
     String role = 'gpu-worker';
     bool saving = false;
 
@@ -1708,41 +1776,71 @@ class _NodesViewState extends ConsumerState<NodesView> {
             children: [
               Icon(Icons.dns_rounded, color: AppTheme.primary),
               SizedBox(width: 10),
-              Text('Añadir Nueva Máquina / Host Ollama'),
+              Text('Añadir Nueva Máquina / Host de Inferencia'),
             ],
           ),
           content: SizedBox(
-            width: 480,
+            width: 500,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Registra cualquier servidor físico o VM con Ollama (:11434) para descubrir sus modelos instalados, monitorizar su telemetría en Prometheus y asignarle modelos o usuarios.',
+                  'Registra cualquier servidor físico, Mac/PC o VM con Ollama (:11434) o Magnitude (:10100 · GPU+RAM+NVMe) para descubrir sus modelos y enrutarlos con sarrera-auto.',
                   style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
                 const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  initialValue: engine,
+                  decoration: const InputDecoration(labelText: 'Motor de Inferencia Nativo'),
+                  items: const [
+                    DropdownMenuItem(value: 'ollama', child: Text('Ollama (:11434)')),
+                    DropdownMenuItem(value: 'magnitude', child: Text('Magnitude (:10100 · GPU+RAM+NVMe + Prefix Cache)')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      setModalState(() {
+                        engine = v;
+                        if (v == 'magnitude') {
+                          role = 'magnitude-worker';
+                          if (apiBaseCtrl.text.contains(':11434')) {
+                            apiBaseCtrl.text = apiBaseCtrl.text.replaceAll(':11434', ':10100/inference/v1');
+                          }
+                        } else {
+                          if (role == 'magnitude-worker') role = 'gpu-worker';
+                          if (apiBaseCtrl.text.contains(':10100')) {
+                            apiBaseCtrl.text = apiBaseCtrl.text.replaceAll(':10100/inference/v1', ':11434').replaceAll(':10100', ':11434');
+                          }
+                        }
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: nameCtrl,
                   decoration: const InputDecoration(
-                    labelText: 'Nombre del Nodo / Host (ej. sarrera-node-4 o gpu-rtx4090)',
+                    labelText: 'Nombre del Nodo / Host (ej. sarrera-node-4 o mac-studio-magnitude)',
                   ),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: apiBaseCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'URL de Ollama API en esa máquina (ej. http://192.168.252.60:11434)',
+                  decoration: InputDecoration(
+                    labelText: engine == 'magnitude'
+                        ? 'URL de Magnitude API (ej. http://192.168.252.60:10100/inference/v1)'
+                        : 'URL de Ollama API en esa máquina (ej. http://192.168.252.60:11434)',
                   ),
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: role,
+                  initialValue: role,
                   decoration: const InputDecoration(labelText: 'Rol del Host en el Clúster'),
                   items: const [
                     DropdownMenuItem(value: 'gpu-worker', child: Text('GPU Worker Node')),
                     DropdownMenuItem(value: 'cpu-worker', child: Text('CPU Worker Node')),
                     DropdownMenuItem(value: 'gpu-premium', child: Text('GPU High-VRAM / Premium')),
+                    DropdownMenuItem(value: 'magnitude-worker', child: Text('Magnitude MoE Worker (GPU+RAM+NVMe)')),
                     DropdownMenuItem(value: 'control-plane', child: Text('Control Plane + Local Inference')),
                   ],
                   onChanged: (v) {
@@ -1767,6 +1865,7 @@ class _NodesViewState extends ConsumerState<NodesView> {
                               nodeName: nameCtrl.text.trim(),
                               apiBase: apiBaseCtrl.text.trim(),
                               role: role,
+                              engine: engine,
                             );
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) {
@@ -1775,8 +1874,8 @@ class _NodesViewState extends ConsumerState<NodesView> {
                             SnackBar(
                               content: Text(
                                 reachable
-                                    ? '✅ Host ${nameCtrl.text.trim()} conectado y modelos inventariados'
-                                    : '⚠️ Host registrado (Ollama aún no responde en ${apiBaseCtrl.text.trim()})',
+                                    ? '✅ Host ${nameCtrl.text.trim()} ($engine) conectado y modelos inventariados'
+                                    : '⚠️ Host registrado ($engine aún no responde en ${apiBaseCtrl.text.trim()})',
                               ),
                               backgroundColor: reachable ? AppTheme.success : AppTheme.warning,
                             ),
@@ -1903,9 +2002,10 @@ class _NodesViewState extends ConsumerState<NodesView> {
   }
 
   void _showPublishModelToLiteLLMDialog(BuildContext context, HostModel host, String ollamaModelName) {
-    final cleanBackend = ollamaModelName.startsWith('ollama/')
+    final prefix = host.isMagnitude ? 'openai' : 'ollama';
+    final cleanBackend = (ollamaModelName.startsWith('ollama/') || ollamaModelName.startsWith('openai/'))
         ? ollamaModelName
-        : 'ollama/$ollamaModelName';
+        : '$prefix/$ollamaModelName';
     final aliasCtrl = TextEditingController(text: 'basic-coder');
     final backendCtrl = TextEditingController(text: cleanBackend);
     final rpmCtrl = TextEditingController(text: '120');
@@ -1967,8 +2067,10 @@ class _NodesViewState extends ConsumerState<NodesView> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: backendCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Modelo Backend en Ollama (prefijo ollama/)',
+                  decoration: InputDecoration(
+                    labelText: host.isMagnitude
+                        ? 'Modelo Backend en Magnitude (prefijo openai/)'
+                        : 'Modelo Backend en Ollama (prefijo ollama/)',
                   ),
                 ),
                 const SizedBox(height: 12),

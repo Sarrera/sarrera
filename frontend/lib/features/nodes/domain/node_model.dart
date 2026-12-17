@@ -207,6 +207,8 @@ class HostModel {
   final String apiBase;
   final String role;
   final String source;
+  final String engine;
+  final Map<String, dynamic> capabilities;
   final bool reachable;
   final int? latencyMs;
   final String version;
@@ -224,6 +226,8 @@ class HostModel {
     required this.apiBase,
     this.role = 'worker-node',
     this.source = 'cluster',
+    this.engine = 'ollama',
+    this.capabilities = const {},
     this.reachable = false,
     this.latencyMs,
     this.version = 'unknown',
@@ -236,12 +240,16 @@ class HostModel {
     this.metrics,
   });
 
+  bool get isMagnitude => engine.toLowerCase() == 'magnitude';
+  String get engineLabel => isMagnitude ? 'Magnitude' : 'Ollama';
+
   factory HostModel.fromJson(Map<String, dynamic> json, [NodeHardwareMetrics? metrics]) {
     final rawModels = json['models'] as List<dynamic>? ?? [];
     final rawDetail = json['models_detail'] as List<dynamic>? ?? [];
     final rawRunning = json['running_models'] as List<dynamic>? ?? [];
     final rawRoutes = json['litellm_routes'] as List<dynamic>? ?? [];
     final rawPulls = json['active_pulls'] as List<dynamic>? ?? [];
+    final rawCaps = json['capabilities'];
 
     return HostModel(
       host: json['host']?.toString() ?? '',
@@ -249,6 +257,8 @@ class HostModel {
       apiBase: json['api_base']?.toString() ?? '',
       role: json['role']?.toString() ?? 'worker-node',
       source: json['source']?.toString() ?? 'cluster',
+      engine: json['engine']?.toString() ?? 'ollama',
+      capabilities: rawCaps is Map ? rawCaps.cast<String, dynamic>() : const {},
       reachable: json['reachable'] == true,
       latencyMs: (json['latency_ms'] as num?)?.toInt(),
       version: json['version']?.toString() ?? 'unknown',

@@ -177,15 +177,21 @@ class NodeRepository {
     required String apiBase,
     int rpm = 60,
     int? weight,
+    String? apiKey,
   }) async {
     try {
+      final cleanBackend = backendModel.trim();
+      final effectiveKey = (apiKey != null && apiKey.trim().isNotEmpty)
+          ? apiKey.trim()
+          : (cleanBackend.startsWith('openai/') ? 'magnitude-local' : null);
       final payload = {
         'model_name': modelAlias.trim(),
         'litellm_params': {
-          'model': backendModel.trim(),
+          'model': cleanBackend,
           'api_base': apiBase.trim(),
           'rpm': rpm,
           if (weight != null) 'weight': weight,
+          if (effectiveKey != null) 'api_key': effectiveKey,
         }
       };
 
@@ -280,6 +286,7 @@ class NodeRepository {
     required String nodeName,
     required String apiBase,
     String role = 'worker-node',
+    String engine = 'ollama',
   }) async {
     try {
       final res = await _client.dio.post(
@@ -288,6 +295,7 @@ class NodeRepository {
           'node_name': nodeName.trim(),
           'api_base': apiBase.trim(),
           'role': role.trim(),
+          'engine': engine.trim(),
         },
       );
       if (res.data is Map) {

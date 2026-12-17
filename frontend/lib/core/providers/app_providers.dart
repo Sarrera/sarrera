@@ -994,11 +994,13 @@ class HostsInventoryNotifier extends AsyncNotifier<List<HostModel>> {
     required String nodeName,
     required String apiBase,
     String role = 'worker-node',
+    String engine = 'ollama',
   }) async {
     final res = await ref.read(nodeRepositoryProvider).registerHost(
           nodeName: nodeName,
           apiBase: apiBase,
           role: role,
+          engine: engine,
         );
     await refresh();
     return res;
