@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/theme/app_theme.dart';
+import 'capacity_fair_share_section.dart';
 
 class CapacityView extends ConsumerStatefulWidget {
   const CapacityView({super.key});
@@ -1548,6 +1549,7 @@ class _CapacityViewState extends ConsumerState<CapacityView> {
               );
             },
           ),
+          const CapacityFairShareSection(),
         ],
       ),
     );

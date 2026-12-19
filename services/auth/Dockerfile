@@ -3,11 +3,11 @@ FROM python:3.12-alpine
 LABEL org.opencontainers.image.title="Sarrera Auth Service" \
       org.opencontainers.image.description="Session, SSO, and TOTP MFA service for Sarrera AI Gateway" \
       org.opencontainers.image.vendor="CloudResources" \
-      org.opencontainers.image.version="1.15.0"
+      org.opencontainers.image.version="1.16.0"
 
 WORKDIR /app
 
-COPY app.py /app/app.py
+COPY *.py /app/
 
 ENV PORT=8002 \
     PYTHONUNBUFFERED=1

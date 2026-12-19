@@ -13,7 +13,7 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ORG="cloudresources"
-VERSION="${VERSION:-1.15.0}"
+VERSION="${VERSION:-1.16.0}"
 
 echo "=========================================================="
 echo " Sarrera Multi-Node Cluster Deployment (${ORG} / v${VERSION})"
@@ -35,12 +35,15 @@ docker buildx build --builder multiarch-builder --platform linux/amd64,linux/arm
   -t "${ORG}/sarrera-agents:${VERSION}" -t "${ORG}/sarrera-agents:latest" --push "${REPO_DIR}/services/agents"
 
 docker buildx build --builder multiarch-builder --platform linux/amd64,linux/arm64 \
+  -t "${ORG}/sarrera-mcp:${VERSION}" -t "${ORG}/sarrera-mcp:latest" --push "${REPO_DIR}/services/mcp"
+
+docker buildx build --builder multiarch-builder --platform linux/amd64,linux/arm64 \
   -t "${ORG}/sarrera-portal:${VERSION}" -t "${ORG}/sarrera-portal:latest" --push "${REPO_DIR}"
 
 # 3. Sync Manager Stack to sarrera-node-1
 echo "🚀 [3/4] Deploying Manager Stack to sarrera-node-1..."
 COPYFILE_DISABLE=1 tar -czf /tmp/sarrera-manager.tar.gz -C "${REPO_DIR}" \
-  docker-compose.yml .env .env.example Dockerfile config scripts docs assets services
+  docker-compose.yml .env .env.example Dockerfile config scripts docs assets services skills
 multipass transfer /tmp/sarrera-manager.tar.gz sarrera-node-1:/tmp/sarrera-manager.tar.gz
 rm -f /tmp/sarrera-manager.tar.gz
 

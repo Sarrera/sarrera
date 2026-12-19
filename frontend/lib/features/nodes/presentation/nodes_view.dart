@@ -5,6 +5,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../domain/node_model.dart';
+import 'node_pools_tab.dart';
 import '../../users/domain/user_model.dart';
 import '../../users/domain/group_model.dart';
 import '../../auth/presentation/login_dialog.dart';
@@ -591,13 +592,17 @@ class _NodesViewState extends ConsumerState<NodesView> {
                 );
               },
             )
-          else
+          else if (widget.selectedTab == 2)
             _buildAccessControlTab(
               hosts: hostsAsync.value ?? const [],
               nodes: nodesAsync.value ?? const [],
               usersAsync: usersAsync,
               groupsAsync: groupsAsync,
-            ),
+            )
+          else if (widget.selectedTab == 3)
+            const NodePoolsTab()
+          else
+            const VramSizingTab(),
         ],
       ),
     );

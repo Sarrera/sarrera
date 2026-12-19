@@ -7,6 +7,7 @@ import '../../../core/providers/app_providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../users/domain/group_model.dart';
 import '../../users/domain/user_model.dart';
+import 'policies_tab.dart';
 
 class GuardrailsView extends ConsumerStatefulWidget {
   final int selectedTab;
@@ -575,7 +576,7 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
               // Active Section Content (controlled by left sidebar submenu)
               Expanded(
                 child: IndexedStack(
-                  index: widget.selectedTab.clamp(0, 3),
+                  index: widget.selectedTab.clamp(0, 4),
                   children: [
                     // SECTION 1: GLOBAL POLICY
                     _buildGlobalPolicyTab(catalog, presets, serverGlobal, globalEnabled),
@@ -600,6 +601,9 @@ class _GuardrailsViewState extends ConsumerState<GuardrailsView> {
 
                     // SECTION 4: INCIDENT HISTORY
                     _buildHistoryTab(history, counters),
+
+                    // SECTION 5: 3-LAYER GOVERNANCE POLICIES
+                    const GovernancePoliciesTab(),
                   ],
                 ),
               ),

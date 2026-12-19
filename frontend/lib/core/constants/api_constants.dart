@@ -47,7 +47,41 @@ class ApiConstants {
   static const String prometheusQuery = '$prometheusBase/api/v1/query';
 
   // Platform Versioning (SemVer: MAJOR.MINOR.PATCH)
-  static const String appVersion = 'v1.15.0';
+  static const String appVersion = 'v1.16.0';
+
+  // Control Plane Ops, Analytics, Pools, Policies, Reports & MCP (v1.16.0+)
+  static const String discoveryBase = '/admin/discovery';
+  static const String authBase = '/auth';
+  static const String mcpEndpoint = '/admin/mcp';
+
+  static const String serviceAccounts = '$authBase/service-accounts';
+  static const String serviceAccountsUpdate = '$authBase/service-accounts/update';
+  static const String serviceAccountsRotate = '$authBase/service-accounts/rotate';
+  static const String serviceAccountsDelete = '$authBase/service-accounts/delete';
+
+  static const String notificationsConfig = '$authBase/notifications/config';
+  static const String notificationsSmtp = '$authBase/notifications/smtp';
+  static const String notificationsSmtpVerify = '$authBase/notifications/smtp/verify';
+  static const String notificationsWebhooks = '$authBase/notifications/webhooks';
+  static const String notificationsWebhooksDelete = '$authBase/notifications/webhooks/delete';
+  static const String notificationsWebhooksTest = '$authBase/notifications/webhooks/test';
+  static const String notificationsBanners = '$authBase/notifications/banners';
+  static const String notificationsBannersDelete = '$authBase/notifications/banners/delete';
+  static const String bannersActive = '$authBase/banners/active';
+
+  static const String reports = '$authBase/reports';
+  static const String reportsDelete = '$authBase/reports/delete';
+  static String reportDownloadUrl(String id) => '$authBase/reports/$id/download';
+
+  static const String pools = '$discoveryBase/pools';
+  static const String poolsDelete = '$discoveryBase/pools/delete';
+  static const String analyticsEfficiency = '$discoveryBase/analytics/efficiency';
+  static const String analyticsQuotaFairness = '$discoveryBase/analytics/quota-fairness';
+  static const String analyticsClusterHealth = '$discoveryBase/analytics/cluster-health';
+  static const String modelSizeEstimate = '$discoveryBase/models/size-estimate';
+  static const String governancePolicies = '$discoveryBase/policies';
+  static const String governancePoliciesDelete = '$discoveryBase/policies/delete';
+  static const String governancePoliciesEvaluate = '$discoveryBase/policies/evaluate';
 
   // Navigation Links & URLs
   static const String docsUrl = 'https://sarrera.github.io/sarrera/';

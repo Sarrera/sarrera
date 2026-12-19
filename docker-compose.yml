@@ -25,7 +25,7 @@ services:
   # REVERSE PROXY & TLS TERMINATION (Caddy + Sarrera Portal)
   # ============================================================================
   caddy:
-    image: cloudresources/sarrera-portal:1.15.0
+    image: cloudresources/sarrera-portal:1.16.0
     build:
       context: .
       dockerfile: Dockerfile
@@ -51,6 +51,7 @@ services:
       - langfuse
       - minio
       - agents
+      - mcp
     networks:
       - ai-backend
 
@@ -60,7 +61,7 @@ services:
   # LiteLLM or AD/LDAP, verifies TOTP server-side, and aggregates Langfuse tokens.
   # ============================================================================
   auth:
-    image: cloudresources/sarrera-auth:1.15.0
+    image: cloudresources/sarrera-auth:1.16.0
     build:
       context: ./services/auth
       dockerfile: Dockerfile
@@ -86,6 +87,8 @@ services:
       - LANGFUSE_INIT_USER_EMAIL=${LANGFUSE_INIT_USER_EMAIL:-admin@sarrera.local}
       - LANGFUSE_INIT_USER_PASSWORD=${LANGFUSE_INIT_USER_PASSWORD:-SarreraAdmin2026!}
       - AUTH_DATA_FILE=/data/sarrera_auth_config.json
+      - OPS_DATA_FILE=/data/sarrera_ops_state.json
+      - DISCOVERY_HOST=http://discovery:8001
       - PORT=8002
     volumes:
       - auth_data:/data
@@ -287,7 +290,7 @@ services:
   # Automatically queries LiteLLM and dynamically provides compute node targets
   # ============================================================================
   discovery:
-    image: cloudresources/sarrera-discovery:1.15.0
+    image: cloudresources/sarrera-discovery:1.16.0
     build:
       context: ./services/discovery
       dockerfile: Dockerfile
@@ -300,6 +303,8 @@ services:
       - AGENTS_HOST=http://agents:8003
       - GUARDRAILS_CONFIG_FILE=/data/sarrera_guardrails_config.json
       - ROUTER_CONFIG_FILE=/data/sarrera_router_config.json
+      - POOLS_CONFIG_FILE=/data/sarrera_pools_config.json
+      - POLICIES_CONFIG_FILE=/data/sarrera_policies_config.json
       - MANAGER_HOST=${MANAGER_HOST:-http://192.168.252.46:9100}
       - GPU_PREMIUM_HOST=${GPU_PREMIUM_HOST:-http://192.168.252.47:11434}
       - GPU_ENTRY_HOST=${GPU_ENTRY_HOST:-http://192.168.252.47:11434}
@@ -346,7 +351,7 @@ services:
   # SARRERA AGENT SUBSTRATE SERVICE (Durable Runs, Approvals & Artifacts)
   # ============================================================================
   agents:
-    image: cloudresources/sarrera-agents:1.15.0
+    image: cloudresources/sarrera-agents:1.16.0
     build:
       context: ./services/agents
       dockerfile: Dockerfile
@@ -357,6 +362,7 @@ services:
       - AGENTS_DB_PATH=/data/sarrera_agents.db
       - ANALYTICS_DB_PATH=/data/sarrera_analytics.db
       - INFERENCE_BASE_URL=http://discovery:8001/v1
+      - DISCOVERY_HOST=http://discovery:8001
       - AUTH_HOST=http://auth:8002
       - MINIO_ENDPOINT=http://minio:9000
       - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-minio_admin}
@@ -370,4 +376,29 @@ services:
       - discovery
     networks:
       - ai-backend
+
+  # ============================================================================
+  # SARRERA MCP SERVER (Read-Only by Default, SRE Agent Skills)
+  # ============================================================================
+  mcp:
+    image: cloudresources/sarrera-mcp:1.16.0
+    build:
+      context: ./services/mcp
+      dockerfile: Dockerfile
+    container_name: ai-mcp
+    restart: unless-stopped
+    environment:
+      - SARRERA_MCP_TRANSPORT=http
+      - SARRERA_MCP_LISTEN_PORT=8004
+      - SARRERA_BASE_URL=http://caddy:80
+      - SARRERA_DISCOVERY_URL=http://discovery:8001
+      - SARRERA_AUTH_URL=http://auth:8002
+      - SARRERA_AGENTS_URL=http://agents:8003
+      - SARRERA_ALLOW_WRITE_TOOLS=${SARRERA_ALLOW_WRITE_TOOLS:-false}
+    depends_on:
+      - auth
+      - discovery
+    networks:
+      - ai-backend
+
 

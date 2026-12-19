@@ -3,9 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/i18n/app_localizations.dart';
 import '../../../core/providers/preferences_provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../shell/widgets/guided_tour_dialog.dart';
+import 'notifications_mcp_tabs.dart';
 
 class SettingsView extends ConsumerWidget {
-  const SettingsView({super.key});
+  final int selectedTab;
+
+  const SettingsView({super.key, this.selectedTab = 0});
 
   static const List<Map<String, dynamic>> _themeSpecs = [
     {
@@ -112,6 +116,12 @@ class SettingsView extends ConsumerWidget {
               ),
               const SizedBox(width: 12),
               OutlinedButton.icon(
+                onPressed: () => GuidedTourDialog.show(context),
+                icon: const Icon(Icons.explore_outlined, size: 16),
+                label: Text(i18n.t('nav.guided_tour')),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
                 key: const ValueKey('settings_reset_btn'),
                 onPressed: () => ref.read(preferencesProvider.notifier).resetDefaults(),
                 icon: const Icon(Icons.restart_alt, size: 16),
@@ -121,6 +131,11 @@ class SettingsView extends ConsumerWidget {
           ),
         ),
         // Body
+        if (selectedTab == 1)
+          const Expanded(child: NotificationsBannersTab())
+        else if (selectedTab == 2)
+          const Expanded(child: McpServerSkillsTab())
+        else
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),

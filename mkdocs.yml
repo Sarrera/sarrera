@@ -55,6 +55,7 @@ nav:
       - LiteLLM Dashboard: governance-rbac/litellm-dashboard.md
       - Multi-Factor Auth (MFA): governance-rbac/mfa.md
       - Guardrails & Prompt DLP: governance-rbac/guardrails-dlp.md
+      - 3-Layer Policies & Service Accounts: governance-rbac/policies-and-service-accounts.md
       - EU Security & Compliance: governance-rbac/eu-security-compliance.md
   - Observability:
       - Langfuse Setup: observability/langfuse.md
@@ -66,11 +67,14 @@ nav:
       - Cline & Roo Code: clients/cline-and-roo.md
       - Open WebUI: clients/open-webui.md
       - cURL & REST API: clients/curl-api.md
+      - MCP Server & SRE Skills: clients/mcp-server-and-skills.md
   - Infrastructure:
       - Inference Nodes: infrastructure/inference-nodes.md
+      - Node Pools & VRAM Sizing: infrastructure/node-pools-and-sizing.md
       - Load Balancing: infrastructure/load-balancing.md
   - Operations:
       - CLI Scripts: operations/scripts-reference.md
+      - Control Plane Ops: operations/control-plane-ops.md
       - Maintenance & Backup: operations/maintenance.md
       - Troubleshooting: operations/troubleshooting.md
   - Release & Versioning:

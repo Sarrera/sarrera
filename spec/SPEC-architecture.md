@@ -63,3 +63,10 @@ The project utilizes the visual identifier defined in `assets/logo.svg` and `ass
 - `https://ai.company.local/admin/litellm/*` -> `litellm:4000/*` (LiteLLM management dashboard)
 - `https://ai.company.local/admin/audit/*` -> `langfuse:3000/*` (Langfuse observability & audit dashboard)
 - `https://ai.company.local/admin/agents/*` & `https://agents.company.local/*` -> `agents:8003/*` (Sovereign Agent Substrate protected by `ai-auth forward_auth`)
+- `https://ai.company.local/admin/mcp/*` -> `mcp:8004/*` (`sarrera-mcp-server`, read-only by default, non-root `USER sarrera`, protected by `ai-auth forward_auth` accepting both session cookies and M2M `Bearer sarrera_sa_...` Service Account tokens)
+
+### v1.16.0 Control Plane Ops Extensions
+- `services/auth/ops_engine.py`: Service Accounts (M2M, SHA-256 hashed), SMTP verify + Slack/Webhooks (SSRF-guarded), System Banners, and Async CSV Reports.
+- `services/discovery/pools_analytics_engine.py`: Node Pools (`Deserved / Limit / Weight`), fair-share reclaim, idle VRAM detection, P50/P95/P99 wait percentiles, per-pool health verdicts (`HEALTHY / DEGRADED / STUCK`), and VRAM sizing calculator.
+- `services/discovery/policy_engine.py`: Cross-interface 3-layer governance policies (`Rules / Defaults / Imposed Assets`) evaluated across `global -> group -> tier -> user`.
+- `skills/`: 4 `agentskills.io` read-only SRE operational skills powered by `sarrera-mcp-server`.

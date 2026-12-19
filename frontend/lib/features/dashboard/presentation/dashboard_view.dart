@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/theme/app_theme.dart';
+import 'dashboard_efficiency_section.dart';
 import '../../users/domain/user_model.dart';
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;
@@ -135,6 +136,8 @@ class DashboardView extends ConsumerWidget {
           ),
           const SizedBox(height: 24),
           const _LiveCapacityOverviewBanner(),
+          const SizedBox(height: 20),
+          const DashboardEfficiencySection(),
           const SizedBox(height: 24),
           // KPI Metric Row
           LayoutBuilder(

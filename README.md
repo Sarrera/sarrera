@@ -46,6 +46,9 @@ It centralizes access to Large Language Models (hosted locally on Ollama, vLLM, 
 14. **Smart Model Router** *(v1.10.0+)*: In-process intent classification across **7 categories** (`vision_multimodal`, `tool_calling`, `coding_complex`, `reasoning_math`, `coding_simple`, `long_context`, `general_chat`) with `auto_only` (`sarrera-auto`), `override`, and `load_balance_only` modes, optional local Mini-LLM disambiguation, and live VRAM/slot scoring.
 15. **Multi-Theme & 4-Language Portal** *(v1.11.0+)*: Live switching across **5 visual themes** (Dark, Light, System, Midnight Ocean, High Contrast AAA) and **4 languages** (`es`, `en`, `eu`, `ca`).
 16. **Sovereign Agent Substrate (`ai-agents`)** *(v1.12.0+)*: Zero-dependency, non-root (`USER sarrera`) durable ReAct runtime with SHA-256 **Effect Journal** (at-most-once replay), `ToolRisk` tiers + **Human-in-the-Loop (`DurableApproval`)** gates, collaborative versioned artifacts (`HTTP 409`), outline-first documents, SSRF-hardened MCP connectors, scheduled tasks, GDPR Art. 17 memory erasure, and OpenAI-compatible `agent/<slug>` endpoints routed 100% through `ai-discovery:8001/v1`.
+17. **Node Pools, Fair-Share Borrowing & VRAM Sizing** *(v1.16.0+)*: Logical pools (`pool-gpu-premium`, `pool-gpu-entry`, `pool-cpu`) with `Deserved / Limit / Over-Quota Weight` quotas, `STARVED` vs `BORROWING` reclaim prioritization, idle loaded VRAM detection, P50/P95/P99 queue wait percentiles, per-pool `HEALTHY / DEGRADED / STUCK` verdicts, and a pre-pull Model VRAM Sizing calculator.
+18. **3-Layer Governance Policies, Notifications, Banners, CSV Reports & Service Accounts** *(v1.16.0+)*: Cross-interface `Rules / Defaults / Imposed Assets` policies (`global -> group -> tier -> user`), SMTP non-destructive verification, SSRF-hardened Slack/Webhooks, dismissible global System Banners, async UTF-8 CSV Reports (`pending -> processing -> ready/failed`), M2M Service Accounts (`sarrera_sa_` hashed with SHA-256), and a 7-step interactive Guided Tour.
+19. **Read-Only MCP Server & Operational SRE Skills** *(v1.16.0+)*: Zero-dependency, non-root `sarrera-mcp-server` (`ai-mcp:8004`, `/admin/mcp*`, `--allow-write-tools=false` by default) with 12 read-only tools (+ 3 opt-in write tools) and 4 `agentskills.io` SRE diagnostic skills under `skills/`.
 
 ---
 
@@ -110,12 +113,20 @@ sarrera/
 │   │   ├── substrate_engine.py           # Durable ReAct Engine, Effect Journal, HITL Approvals & Artifacts
 │   │   └── test_agents.py                # Unit & integration tests for substrate workflows
 │   ├── auth/
-│   │   └── app.py                        # Perimeter Auth, TOTP MFA, Multi-LDAP, RBAC & SSO Bridge
-│   └── discovery/
-│       ├── app.py                        # Dynamic Prometheus HTTP SD, QoS Gatekeeper & Host/Model Inventory
-│       ├── guardrails_engine.py          # Pre-Inference Guardrails & Prompt DLP Engine (Cloudflare + Spain/EU)
-│       ├── router_engine.py              # Smart Model Router (Hybrid Intent Classifier & VRAM Scoring)
-│       └── test_guardrails.py            # Unit tests for checksums, precedence & Cloudflare DLP rules
+│   │   ├── app.py                        # Perimeter Auth, TOTP MFA, Multi-LDAP, RBAC & SSO Bridge
+│   │   └── ops_engine.py                 # Service Accounts, SMTP/Webhooks, Banners & Async CSV Reports
+│   ├── discovery/
+│   │   ├── app.py                        # Dynamic Prometheus HTTP SD, QoS Gatekeeper & Host/Model Inventory
+│   │   ├── guardrails_engine.py          # Pre-Inference Guardrails & Prompt DLP Engine (Cloudflare + Spain/EU)
+│   │   ├── pools_analytics_engine.py     # Node Pools, Fair-Share Borrowing, Idle VRAM, P95 & Sizing
+│   │   ├── policy_engine.py              # 3-Layer Governance Policies (Rules / Defaults / Imposed Assets)
+│   │   ├── router_engine.py              # Smart Model Router (Hybrid Intent Classifier & VRAM Scoring)
+│   │   └── test_guardrails.py            # Unit tests for checksums, precedence & Cloudflare DLP rules
+│   └── mcp/
+│       ├── server.py                     # sarrera-mcp-server (stdio + HTTP, read-only by default)
+│       ├── Dockerfile                    # Non-root USER sarrera MCP container
+│       └── test_mcp_server.py            # MCP JSON-RPC & transport unit tests
+├── skills/                               # 4 agentskills.io SRE read-only diagnostic skills
 ├── examples/
 │   └── agent_substrate_quickstart.py     # Runnable E2E Agent Substrate walkthrough (--local or live)
 ├── frontend/                             # Flutter Web Governance & Telemetry Portal
@@ -203,6 +214,10 @@ The complete enterprise operations manual, API reference, governance guides, and
 - [🤖 Sovereign Agent Substrate](docs/governance-rbac/agent-substrate.md) *(v1.12.0+)*
 - [🧭 Smart Model Router](docs/governance-rbac/smart-model-router.md) *(v1.10.0+)*
 - [🧱 Guardrails & Prompt DLP](docs/governance-rbac/guardrails-dlp.md) *(v1.9.0+)*
+- [📜 3-Layer Policies & Service Accounts](docs/governance-rbac/policies-and-service-accounts.md) *(v1.16.0+)*
+- [🧩 Node Pools & VRAM Sizing](docs/infrastructure/node-pools-and-sizing.md) *(v1.16.0+)*
+- [📣 Control Plane Ops, Alerts & Reports](docs/operations/control-plane-ops.md) *(v1.16.0+)*
+- [🔌 MCP Server & SRE Skills](docs/clients/mcp-server-and-skills.md) *(v1.16.0+)*
 - [📊 Langfuse Observability & Telemetry](docs/observability/langfuse.md)
 - [📈 Prometheus Hardware Telemetry](docs/observability/prometheus-telemetry.md) *(v1.3.0+)*
 - [🔐 Multi-Factor Authentication](docs/governance-rbac/mfa.md) *(v1.3.0+)*
@@ -230,5 +245,6 @@ For formal design documents crafted for Google Antigravity:
 - [SPEC-002: Infrastructure and Inference Nodes](spec/SPEC-infra.md)
 - [SPEC-003: Governance, Tiers, and Auditing](spec/SPEC-governance-rbac.md)
 - [SPEC-004: Sovereign Agent Substrate](spec/SPEC-agent-substrate.md)
+- [SPEC-005: Control Plane Ops, Pools, 3-Layer Policies & MCP Server](spec/SPEC-control-plane-ops.md)
 - [Task Execution Plan](spec/tasks.md)
 

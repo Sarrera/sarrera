@@ -23,6 +23,7 @@
   * [Smart Model Router](governance-rbac/smart-model-router.md)
   * [Agent Substrate](governance-rbac/agent-substrate.md)
   * [Guardrails & Prompt DLP](governance-rbac/guardrails-dlp.md)
+  * [3-Layer Policies & Service Accounts](governance-rbac/policies-and-service-accounts.md)
   * [EU Security & Compliance (NIS2/DORA/ENS)](governance-rbac/eu-security-compliance.md)
 
 * **Observability & Auditing**
@@ -36,13 +37,16 @@
   * [Cline & Roo Code](clients/cline-and-roo.md)
   * [Open WebUI Portal](clients/open-webui.md)
   * [cURL & REST API](clients/curl-api.md)
+  * [MCP Server & SRE Skills](clients/mcp-server-and-skills.md)
 
 * **Infrastructure**
   * [Inference Compute Nodes](infrastructure/inference-nodes.md)
+  * [Node Pools & VRAM Sizing](infrastructure/node-pools-and-sizing.md)
   * [Load Balancing & Resilience](infrastructure/load-balancing.md)
 
 * **Operations & Runbooks**
   * [CLI Scripts Reference](operations/scripts-reference.md)
+  * [Control Plane Ops, Alerts & Reports](operations/control-plane-ops.md)
   * [Maintenance & Backup](operations/maintenance.md)
   * [Troubleshooting Guide](operations/troubleshooting.md)
 

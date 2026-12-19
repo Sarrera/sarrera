@@ -38,7 +38,7 @@ import sandbox_runner as sandbox
 
 logger = logging.getLogger("sarrera.agents")
 
-VERSION = "1.15.0"
+VERSION = "1.16.0"
 
 AGENTS_DB_PATH = os.environ.get("AGENTS_DB_PATH", "/data/sarrera_agents.db")
 ANALYTICS_DB_PATH = os.environ.get("ANALYTICS_DB_PATH", "/data/sarrera_analytics.db")
@@ -929,6 +929,62 @@ def emit_siem_event(
     except Exception as exc:
         logger.debug("SIEM event dispatch skipped/failed (%s): %s", event_type, exc)
         return False
+
+
+def _dispatch_ops_notification(
+    event_type: str,
+    title: str,
+    message: str,
+    severity: str = "warning",
+    metadata: Optional[Dict[str, Any]] = None,
+) -> bool:
+    """Best-effort notification push to ai-auth multi-channel notifications."""
+    if not AUTH_HOST:
+        return False
+    payload = json.dumps({
+        "event_type": event_type,
+        "title": title,
+        "message": message,
+        "severity": severity,
+        "metadata": metadata or {},
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        f"{AUTH_HOST}/auth/notifications/internal-dispatch",
+        data=payload,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "X-Sarrera-Internal-Key": LITELLM_MASTER_KEY,
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=1.5) as resp:
+            return 200 <= resp.status < 300
+    except Exception as exc:
+        logger.debug("Ops notification skipped (%s): %s", event_type, exc)
+        return False
+
+
+def _fetch_effective_governance_policy(user_id: str, user_groups: Optional[List[str]]) -> Dict[str, Any]:
+    """Best-effort fetch of 3-layer governance policy (Rules/Defaults/Imposed Assets) from ai-discovery."""
+    disc_host = os.environ.get("DISCOVERY_HOST", "").rstrip("/")
+    if not disc_host:
+        return {}
+    payload = json.dumps({
+        "user_id": user_id or "",
+        "group_ids": list(user_groups or []),
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        f"{disc_host}/policies/evaluate",
+        data=payload,
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=1.2) as resp:
+            return json.loads(resp.read().decode("utf-8") or "{}")
+    except Exception:
+        return {}
 
 
 # ==============================================================================
@@ -2731,6 +2787,13 @@ def _drive_run_loop(
                 detail=f"Tool '{tname}' ({risk}) paused run {run_id}",
                 details={"approval_id": approval_id, "run_id": run_id, "risk": risk},
             )
+            _dispatch_ops_notification(
+                "agent_approval_pending",
+                f"HITL Approval Pending: {agent['slug']}",
+                f"Run {run_id} paused at tool '{tname}' (risk={risk}) requested by {run['actor']}.",
+                severity="warning",
+                metadata={"approval_id": approval_id, "run_id": run_id, "tool_name": tname, "risk": risk},
+            )
             return _load_run(run_id) or {}
 
         # Execute tool via Effect Journal
@@ -2819,16 +2882,28 @@ def start_run(
     run_id = f"run_{secrets.token_hex(6)}"
     tid = (thread_id or "").strip() or f"thr_{secrets.token_hex(6)}"
     now = int(time.time())
+    sys_prompt = agent["system_prompt"]
+    effective_budget = dict(budget_override or {})
+    gov_pol = _fetch_effective_governance_policy(actor, user_groups)
+    if isinstance(gov_pol, dict) and gov_pol.get("enabled"):
+        imposed_sp = str((gov_pol.get("imposed_assets") or {}).get("imposed_system_prompt") or "").strip()
+        if imposed_sp and imposed_sp not in sys_prompt:
+            sys_prompt = f"{imposed_sp}\n\n{sys_prompt}"
+        max_steps_rule = (gov_pol.get("rules") or {}).get("max_agent_steps")
+        if max_steps_rule is not None:
+            cur_max = int(effective_budget.get("max_steps") or agent["max_steps"])
+            effective_budget["max_steps"] = min(cur_max, int(max_steps_rule))
+
     init_messages = [
-        {"role": "system", "content": agent["system_prompt"]},
+        {"role": "system", "content": sys_prompt},
         {"role": "user", "content": prompt.strip()},
     ]
     state: Dict[str, Any] = {
         "messages": init_messages,
         "delegation_depth": int(delegation_depth),
     }
-    if budget_override:
-        state["budget_override"] = budget_override
+    if effective_budget:
+        state["budget_override"] = effective_budget
 
     with _DB_LOCK:
         conn = _connect()

@@ -29,11 +29,14 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import ops_engine
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
 LITELLM_HOST = os.environ.get("LITELLM_HOST", "http://litellm:4000").rstrip("/")
 LITELLM_MASTER_KEY = os.environ.get("LITELLM_MASTER_KEY", "")
 LANGFUSE_HOST = os.environ.get("LANGFUSE_HOST", "http://langfuse:3000").rstrip("/")
+DISCOVERY_HOST = os.environ.get("DISCOVERY_HOST", "http://discovery:8001").rstrip("/")
 LANGFUSE_PUBLIC_KEY = os.environ.get("LANGFUSE_PUBLIC_KEY", "")
 LANGFUSE_SECRET_KEY = os.environ.get("LANGFUSE_SECRET_KEY", "")
 SESSION_SECRET = os.environ.get("SESSION_SECRET", "")
@@ -377,6 +380,13 @@ def build_cyclonedx_sbom():
                 "version": "latest",
                 "purl": "pkg:docker/ollama/ollama@latest",
                 "description": "Air-gapped local LLM execution engine (0% third-party data transfer)",
+            },
+            {
+                "type": "container",
+                "name": "cloudresources/sarrera-mcp",
+                "version": "1.16.0",
+                "purl": "pkg:docker/cloudresources/sarrera-mcp@1.16.0",
+                "description": "Read-only-by-default MCP Server exposing Sarrera Control Plane & SRE skills",
             },
         ],
         "cryptoProperties": {
@@ -2003,7 +2013,7 @@ class AuthHandler(BaseHTTPRequestHandler):
                 parsed = parse_session_token(sso_tok)
                 if parsed:
                     return parsed
-        # Also allow Bearer master key for admin API calls
+        # Also allow Bearer master key or Service Account token (M2M)
         auth_hdr = self.headers.get("Authorization", "")
         if auth_hdr.startswith("Bearer "):
             tok = auth_hdr[7:].strip()
@@ -2016,7 +2026,43 @@ class AuthHandler(BaseHTTPRequestHandler):
                     "mfa": False,
                     "allowed_portals": list(ALL_PORTALS),
                 }
+            if tok.startswith("sarrera_sa_"):
+                sa_ident = ops_engine.authenticate_service_account_token(tok)
+                if sa_ident:
+                    return sa_ident
         return None
+
+    def _has_scope(self, session, required_scope: str) -> bool:
+        if not session:
+            return False
+        if session.get("role") == "admin":
+            return True
+        if session.get("auth_type") == "service_account":
+            scopes = session.get("scopes") or []
+            return required_scope in scopes
+        return False
+
+    def _discovery_get_json(self, sub_path: str):
+        url = f"{DISCOVERY_HOST}{sub_path}"
+        req = urllib.request.Request(url, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=4.0) as resp:
+                return json.loads(resp.read().decode("utf-8") or "{}")
+        except Exception as exc:
+            logging.debug("Discovery fetch failed for %s: %s", sub_path, exc)
+            return {}
+
+    def _report_data_fetchers(self):
+        def _siem():
+            with _audit_lock:
+                return list(reversed(_security_audit_log[-200:]))
+
+        return {
+            "token_consumption": aggregate_token_consumption,
+            "efficiency_utilization": lambda: self._discovery_get_json("/analytics/efficiency"),
+            "quota_fairness": lambda: self._discovery_get_json("/analytics/quota-fairness"),
+            "compliance_siem": _siem,
+        }
 
     def _public_identity(self, s, include_token=False):
         keys = ("sub", "email", "name", "role", "team_id", "mfa", "exp")
@@ -2285,6 +2331,7 @@ class AuthHandler(BaseHTTPRequestHandler):
                 self.send_header("X-User-Name", _sanitize_header(session.get("name", "")))
                 self.send_header("X-User-Role", "admin" if session.get("role") == "admin" else "user")
                 self.send_header("X-User-Groups", _sanitize_header(session.get("team_id") or "users"))
+                self.send_header("X-Auth-Type", _sanitize_header(session.get("auth_type") or "session"))
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
@@ -2306,6 +2353,61 @@ class AuthHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return
             return self._send_json(403, {"error": f"RBAC: Access denied for portal '{portal_id or 'admin'}'"})
+
+        if path == "/auth/banners/active":
+            session = self._session()
+            if not session:
+                return self._send_json(401, {"error": "Not authenticated"})
+            return self._send_json(200, {"banners": ops_engine.list_banners(active_only=True)})
+
+        if path == "/auth/service-accounts":
+            session = self._session()
+            if not self._has_scope(session, "read:cluster"):
+                return self._send_json(403 if session else 401, {"error": "Forbidden"})
+            return self._send_json(200, {
+                "service_accounts": ops_engine.list_service_accounts(),
+                "available_scopes": list(ops_engine.ALL_SCOPES),
+            })
+
+        if path == "/auth/notifications/config":
+            session = self._session()
+            if not session or session.get("role") != "admin":
+                return self._send_json(403 if session else 401, {"error": "Admin required"})
+            return self._send_json(200, ops_engine.get_notifications_config())
+
+        if path == "/auth/notifications/banners":
+            session = self._session()
+            if not session or session.get("role") != "admin":
+                return self._send_json(403 if session else 401, {"error": "Admin required"})
+            return self._send_json(200, {"banners": ops_engine.list_banners(active_only=False)})
+
+        if path == "/auth/reports":
+            session = self._session()
+            if not self._has_scope(session, "read:reports"):
+                return self._send_json(403 if session else 401, {"error": "Forbidden"})
+            return self._send_json(200, {
+                "reports": ops_engine.list_reports(),
+                "report_types": list(ops_engine.REPORT_TYPES),
+            })
+
+        if path.startswith("/auth/reports/") and path.endswith("/download"):
+            session = self._session()
+            if not self._has_scope(session, "read:reports"):
+                return self._send_json(403 if session else 401, {"error": "Forbidden"})
+            parts = path.split("/")
+            if len(parts) == 5:
+                report_id = parts[3]
+                try:
+                    filename, data = ops_engine.read_report_csv(report_id)
+                except ops_engine.OpsError as e:
+                    return self._send_json(e.status, {"error": e.message})
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
 
         self._send_json(404, {"error": "Not found"})
 
@@ -2672,6 +2774,211 @@ class AuthHandler(BaseHTTPRequestHandler):
                 details=body.get("details") if isinstance(body.get("details"), dict) else {},
             )
             return self._send_json(200, {"status": "recorded", "audit_entry": audit_entry})
+
+        if path == "/auth/notifications/internal-dispatch":
+            internal_key = (self.headers.get("X-Sarrera-Internal-Key") or "").strip()
+            if not internal_key or not hmac.compare_digest(internal_key, LITELLM_MASTER_KEY):
+                return self._send_json(403, {"error": "Forbidden"})
+            try:
+                body = self._read_json_body()
+            except AuthError as e:
+                return self._send_json(e.status, e.body)
+            res = ops_engine.dispatch_notification(
+                event_type=str(body.get("event_type") or "system_alert"),
+                title=str(body.get("title") or "Sarrera Alert"),
+                message=str(body.get("message") or ""),
+                severity=str(body.get("severity") or "info"),
+                metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+            )
+            return self._send_json(200, {"status": "dispatched", **res})
+
+        if path == "/auth/service-accounts":
+            session = self._session()
+            if not session or session.get("role") != "admin":
+                return self._send_json(403 if session else 401, {"error": "Admin required"})
+            try:
+                body = self._read_json_body()
+                res = ops_engine.create_service_account(
+                    name=str(body.get("name") or ""),
+                    description=str(body.get("description") or ""),
+                    role=str(body.get("role") or "readonly"),
+                    scopes=body.get("scopes") if isinstance(body.get("scopes"), list) else None,
+                    allowed_portals=body.get("allowed_portals") if isinstance(body.get("allowed_portals"), list) else None,
+                    expires_in_days=int(body.get("expires_in_days", 90)),
+                    actor=session.get("sub") or "admin",
+                )
+            except (AuthError, ops_engine.OpsError, ValueError) as e:
+                status = getattr(e, "status", 400)
+                msg = getattr(e, "body", {"error": getattr(e, "message", str(e))})
+                return self._send_json(status, msg)
+            record_security_audit_event(
+                "SERVICE_ACCOUNT_CREATED", severity=5, actor=session.get("sub") or "admin",
+                source_ip=self._client_ip(), target=res["account"]["id"], outcome="CREATED",
+                framework="NIS2 Art.21 / ISO27001 A.5.16 / ENS [op.acc.1]",
+                details={"name": res["account"]["name"], "role": res["account"]["role"]},
+            )
+            return self._send_json(201, res)
+
+        if path == "/auth/service-accounts/update":
+            session = self._session()
+            if not session or session.get("role") != "admin":
+                return self._send_json(403 if session else 401, {"error": "Admin required"})
+            try:
+                body = self._read_json_body()
+                acc = ops_engine.update_service_account(str(body.get("id") or ""), body)
+            except (AuthError, ops_engine.OpsError) as e:
+                return self._send_json(e.status, getattr(e, "body", {"error": getattr(e, "message", str(e))}))
+            record_security_audit_event(
+                "SERVICE_ACCOUNT_UPDATED", severity=4, actor=session.get("sub") or "admin",
+                source_ip=self._client_ip(), target=acc["id"], outcome="UPDATED",
+                details={"enabled": acc["enabled"], "role": acc["role"]},
+            )
+            return self._send_json(200, {"account": acc})
+
+        if path == "/auth/service-accounts/rotate":
+            session = self._session()
+            if not session or session.get("role") != "admin":
+                return self._send_json(403 if session else 401, {"error": "Admin required"})
+            try:
+                body = self._read_json_body()
+                res = ops_engine.rotate_service_account(str(body.get("id") or ""), actor=session.get("sub") or "admin")
+            except (AuthError, ops_engine.OpsError) as e:
+                return self._send_json(e.status, getattr(e, "body", {"error": getattr(e, "message", str(e))}))
+            record_security_audit_event(
+                "SERVICE_ACCOUNT_ROTATED", severity=6, actor=session.get("sub") or "admin",
+                source_ip=self._client_ip(), target=res["account"]["id"], outcome="ROTATED",
+                framework="NIS2 Art.21 / ISO27001 A.5.17",
+            )
+            return self._send_json(200, res)
+
+        if path == "/auth/service-accounts/delete":
+            session = self._session()
+            if not session or session.get("role") != "admin":
+                return self._send_json(403 if session else 401, {"error": "Admin required"})
+            try:
+                body = self._read_json_body()
+                sa_id = str(body.get("id") or "")
+                ops_engine.delete_service_account(sa_id)
+            except (AuthError, ops_engine.OpsError) as e:
+                return self._send_json(e.status, getattr(e, "body", {"error": getattr(e, "message", str(e))}))
+            record_security_audit_event(
+                "SERVICE_ACCOUNT_DELETED", severity=6, actor=session.get("sub") or "admin",
+                source_ip=self._client_ip(), target=sa_id, outcome="DELETED",
+            )
+            return self._send_json(200, {"status": "deleted", "id": sa_id})
+
+        if path == "/auth/notifications/smtp":
+            session = self._session()
+            if not session or session.get("role") != "admin":
+                return self._send_json(403 if session else 401, {"error": "Admin required"})
+            try:
+                body = self._read_json_body()
+                smtp = ops_engine.update_smtp_config(body)
+            except (AuthError, ops_engine.OpsError) as e:
+                return self._send_json(e.status, getattr(e, "body", {"error": getattr(e, "message", str(e))}))
+            return self._send_json(200, {"smtp": smtp})
+
+        if path == "/auth/notifications/smtp/verify":
+            session = self._session()
+            if not session or session.get("role") != "admin":
+                return self._send_json(403 if session else 401, {"error": "Admin required"})
+            try:
+                body = self._read_json_body()
+            except AuthError:
+                body = {}
+            res = ops_engine.verify_smtp_config(
+                test_recipient=str(body.get("recipient") or "").strip(),
+                override_cfg=body if body.get("host") else None,
+            )
+            return self._send_json(200, res)
+
+        if path == "/auth/notifications/webhooks":
+            session = self._session()
+            if not session or session.get("role") != "admin":
+                return self._send_json(403 if session else 401, {"error": "Admin required"})
+            try:
+                body = self._read_json_body()
+                hook = ops_engine.upsert_webhook(body)
+            except (AuthError, ops_engine.OpsError) as e:
+                return self._send_json(e.status, getattr(e, "body", {"error": getattr(e, "message", str(e))}))
+            return self._send_json(200, {"webhook": hook})
+
+        if path == "/auth/notifications/webhooks/delete":
+            session = self._session()
+            if not session or session.get("role") != "admin":
+                return self._send_json(403 if session else 401, {"error": "Admin required"})
+            try:
+                body = self._read_json_body()
+                ops_engine.delete_webhook(str(body.get("id") or ""))
+            except (AuthError, ops_engine.OpsError) as e:
+                return self._send_json(e.status, getattr(e, "body", {"error": getattr(e, "message", str(e))}))
+            return self._send_json(200, {"status": "deleted"})
+
+        if path == "/auth/notifications/webhooks/test":
+            session = self._session()
+            if not session or session.get("role") != "admin":
+                return self._send_json(403 if session else 401, {"error": "Admin required"})
+            try:
+                body = self._read_json_body()
+                res = ops_engine.test_webhook(
+                    wh_id=body.get("id"),
+                    url=body.get("url"),
+                    kind=str(body.get("kind") or "webhook"),
+                )
+            except (AuthError, ops_engine.OpsError) as e:
+                return self._send_json(e.status, getattr(e, "body", {"error": getattr(e, "message", str(e))}))
+            return self._send_json(200, res)
+
+        if path == "/auth/notifications/banners":
+            session = self._session()
+            if not self._has_scope(session, "write:notifications"):
+                return self._send_json(403 if session else 401, {"error": "Forbidden"})
+            try:
+                body = self._read_json_body()
+                banner = ops_engine.upsert_banner(body, actor=session.get("sub") or "admin")
+            except (AuthError, ops_engine.OpsError) as e:
+                return self._send_json(e.status, getattr(e, "body", {"error": getattr(e, "message", str(e))}))
+            return self._send_json(200, {"banner": banner})
+
+        if path == "/auth/notifications/banners/delete":
+            session = self._session()
+            if not self._has_scope(session, "write:notifications"):
+                return self._send_json(403 if session else 401, {"error": "Forbidden"})
+            try:
+                body = self._read_json_body()
+                ops_engine.delete_banner(str(body.get("id") or ""))
+            except (AuthError, ops_engine.OpsError) as e:
+                return self._send_json(e.status, getattr(e, "body", {"error": getattr(e, "message", str(e))}))
+            return self._send_json(200, {"status": "deleted"})
+
+        if path == "/auth/reports":
+            session = self._session()
+            if not self._has_scope(session, "mcp:write") and not self._has_scope(session, "write:reports"):
+                return self._send_json(403 if session else 401, {"error": "Forbidden"})
+            try:
+                body = self._read_json_body()
+                report = ops_engine.create_report(
+                    body,
+                    actor=session.get("sub") or "admin",
+                    data_fetchers=self._report_data_fetchers(),
+                )
+            except (AuthError, ops_engine.OpsError) as e:
+                return self._send_json(e.status, getattr(e, "body", {"error": getattr(e, "message", str(e))}))
+            return self._send_json(202, {"report": report})
+
+        if path == "/auth/reports/delete":
+            session = self._session()
+            if not session or session.get("role") != "admin":
+                return self._send_json(403 if session else 401, {"error": "Admin required"})
+            try:
+                body = self._read_json_body()
+                ids = body.get("ids")
+                if not isinstance(ids, list) and body.get("id"):
+                    ids = [body.get("id")]
+                res = ops_engine.delete_reports(ids or [])
+            except (AuthError, ops_engine.OpsError) as e:
+                return self._send_json(e.status, getattr(e, "body", {"error": getattr(e, "message", str(e))}))
+            return self._send_json(200, res)
 
         if path != "/auth/login":
             return self._send_json(404, {"error": "Not found"})

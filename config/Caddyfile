@@ -156,6 +156,20 @@
         }
     }
 
+    # Sarrera MCP Server (Read-Only by Default; accepts Service Account Bearer token or session)
+    handle_path /admin/mcp* {
+        forward_auth auth:8002 {
+            uri /auth/verify
+        }
+        reverse_proxy mcp:8004 {
+            flush_interval -1
+            header_up Host {upstream_hostport}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
     # Langfuse Public Health / Traces API used by Sarrera Portal telemetry XHR
     handle_path /admin/audit/api/* {
         forward_auth auth:8002 {

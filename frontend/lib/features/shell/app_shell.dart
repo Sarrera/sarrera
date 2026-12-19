@@ -7,6 +7,8 @@ import '../../core/constants/api_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../auth/presentation/account_security_dialog.dart';
 import '../auth/presentation/login_dialog.dart';
+import 'widgets/guided_tour_dialog.dart';
+import 'widgets/system_banners_bar.dart';
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;
 
@@ -27,6 +29,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     '/agents',
     '/guardrails',
     '/certificates',
+    '/settings',
   };
 
   final Set<String> _expandedGroups = {};
@@ -209,6 +212,20 @@ class _AppShellState extends ConsumerState<AppShell> {
                             isSelected: location.startsWith('/users') && currentTab == 'ldap',
                             onTap: () => context.go('/users?tab=ldap'),
                           ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_users_service_accounts'),
+                            title: i18n.t('nav.users.service_accounts'),
+                            icon: Icons.badge_outlined,
+                            isSelected: location.startsWith('/users') && currentTab == 'service_accounts',
+                            onTap: () => context.go('/users?tab=service_accounts'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_users_reports'),
+                            title: i18n.t('nav.users.reports'),
+                            icon: Icons.file_download_outlined,
+                            isSelected: location.startsWith('/users') && currentTab == 'reports',
+                            onTap: () => context.go('/users?tab=reports'),
+                          ),
                         ],
                       ),
                       _NavItem(
@@ -248,6 +265,20 @@ class _AppShellState extends ConsumerState<AppShell> {
                             icon: Icons.verified_user_outlined,
                             isSelected: location.startsWith('/nodes') && currentTab == 'access',
                             onTap: () => context.go('/nodes?tab=access'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_nodes_pools'),
+                            title: i18n.t('nav.nodes.pools'),
+                            icon: Icons.workspaces_outlined,
+                            isSelected: location.startsWith('/nodes') && currentTab == 'pools',
+                            onTap: () => context.go('/nodes?tab=pools'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_nodes_sizing'),
+                            title: i18n.t('nav.nodes.sizing'),
+                            icon: Icons.calculate_outlined,
+                            isSelected: location.startsWith('/nodes') && currentTab == 'sizing',
+                            onTap: () => context.go('/nodes?tab=sizing'),
                           ),
                         ],
                       ),
@@ -376,6 +407,13 @@ class _AppShellState extends ConsumerState<AppShell> {
                             isSelected: location.startsWith('/guardrails') && currentTab == 'history',
                             onTap: () => context.go('/guardrails?tab=history'),
                           ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_guardrails_policies'),
+                            title: i18n.t('nav.guardrails.policies'),
+                            icon: Icons.rule_folder_outlined,
+                            isSelected: location.startsWith('/guardrails') && currentTab == 'policies',
+                            onTap: () => context.go('/guardrails?tab=policies'),
+                          ),
                         ],
                       ),
                       _ExpandableNavGroup(
@@ -418,13 +456,38 @@ class _AppShellState extends ConsumerState<AppShell> {
                           ),
                         ],
                       ),
-                      _NavItem(
-                        key: const ValueKey('nav_item_settings'),
+                      _ExpandableNavGroup(
+                        key: const ValueKey('nav_group_settings'),
                         title: i18n.t('nav.settings'),
                         icon: Icons.settings_outlined,
                         activeIcon: Icons.settings,
-                        isSelected: location.startsWith('/settings'),
-                        onTap: () => context.go('/settings'),
+                        isActiveSection: location.startsWith('/settings'),
+                        isExpanded: _expandedGroups.contains('/settings'),
+                        onToggle: () => _toggleGroup('/settings'),
+                        children: [
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_settings_appearance'),
+                            title: i18n.t('nav.settings.appearance'),
+                            icon: Icons.palette_outlined,
+                            isSelected: location.startsWith('/settings') &&
+                                (currentTab == null || currentTab == 'appearance'),
+                            onTap: () => context.go('/settings?tab=appearance'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_settings_notifications'),
+                            title: i18n.t('nav.settings.notifications'),
+                            icon: Icons.notifications_active_outlined,
+                            isSelected: location.startsWith('/settings') && currentTab == 'notifications',
+                            onTap: () => context.go('/settings?tab=notifications'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_settings_mcp'),
+                            title: i18n.t('nav.settings.mcp'),
+                            icon: Icons.hub_outlined,
+                            isSelected: location.startsWith('/settings') && currentTab == 'mcp',
+                            onTap: () => context.go('/settings?tab=mcp'),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 24),
                       Padding(
@@ -659,6 +722,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                     onPressed: () => context.go('/settings'),
                   ),
                   IconButton(
+                    key: const ValueKey('topbar_guided_tour_btn'),
+                    icon: const Icon(Icons.explore_outlined, size: 20),
+                    tooltip: i18n.t('nav.guided_tour'),
+                    onPressed: () => GuidedTourDialog.show(context),
+                  ),
+                  IconButton(
                     icon: const Icon(Icons.help_outline, size: 20),
                     tooltip: i18n.t('topbar.docs_tooltip'),
                     onPressed: () => html.window.open(ApiConstants.docsUrl, '_blank'),
@@ -666,7 +735,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                   const SizedBox(width: 8),
                 ],
               ),
-              body: widget.child,
+              body: Column(
+                children: [
+                  const SystemBannersBar(),
+                  Expanded(child: widget.child),
+                ],
+              ),
             ),
           ),
         ],

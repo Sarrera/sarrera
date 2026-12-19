@@ -80,17 +80,27 @@ void main() {
     expect(usersTabIndex('groups'), 1);
     expect(usersTabIndex('billing'), 2);
     expect(usersTabIndex('ldap'), 3);
+    expect(usersTabIndex('service_accounts'), 4);
+    expect(usersTabIndex('reports'), 5);
 
     expect(nodesTabIndex(null), 0);
     expect(nodesTabIndex('hosts'), 0);
     expect(nodesTabIndex('routes'), 1);
     expect(nodesTabIndex('access'), 2);
+    expect(nodesTabIndex('pools'), 3);
+    expect(nodesTabIndex('sizing'), 4);
 
     expect(guardrailsTabIndex(null), 0);
     expect(guardrailsTabIndex('global'), 0);
     expect(guardrailsTabIndex('scoped'), 1);
     expect(guardrailsTabIndex('playground'), 2);
     expect(guardrailsTabIndex('history'), 3);
+    expect(guardrailsTabIndex('policies'), 4);
+
+    expect(settingsTabIndex(null), 0);
+    expect(settingsTabIndex('appearance'), 0);
+    expect(settingsTabIndex('notifications'), 1);
+    expect(settingsTabIndex('mcp'), 2);
 
     expect(routerTabIndex(null), 0);
     expect(routerTabIndex('policy'), 0);

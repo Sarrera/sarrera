@@ -11,6 +11,8 @@ import urllib.error
 
 import guardrails_engine as guardrails
 import router_engine as smart_router
+import pools_analytics_engine as pools_analytics
+import policy_engine as governance_policies
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
@@ -59,6 +61,7 @@ QOS_COUNTERS = {
     "overflow_count": 0,
     "rejected_429_count": 0,
     "timeout_count": 0,
+    "reclaim_events": 0,
     "total_wait_ms": 0,
     "by_tier": {
         "tier-premium": {"completed": 0, "queued": 0, "overflowed": 0, "rejected": 0},
@@ -67,9 +70,16 @@ QOS_COUNTERS = {
     },
 }
 
+# v1.16.0: Real Efficiency, Idle VRAM & P95 Queue Wait-Time telemetry
+MODEL_LAST_USED = {}       # (host_ip, normalized_model) -> epoch float
+QOS_WAIT_SAMPLES = {}      # tier_id -> list of wait_ms (capped at 200 per tier)
+_NOTIFY_LAST_SENT = {}     # event_type -> epoch float (debounce alert storms)
+_NOTIFY_LOCK = threading.Lock()
+
 DEFAULT_QOS_CONFIG = {
     "active_mode": "queue_notify",  # queue_notify | overflow_fallback | queue_silent | fast_reject_429
     "enable_tier_priority": True,
+    "enable_over_quota_borrowing": True,
     "notify_client_on_queue": True,
     "enable_overflow_fallback": True,
     "queue_timeout_sec": 60,
@@ -649,6 +659,7 @@ def load_qos_config():
                 for k in (
                     "active_mode",
                     "enable_tier_priority",
+                    "enable_over_quota_borrowing",
                     "notify_client_on_queue",
                     "enable_overflow_fallback",
                     "queue_timeout_sec",
@@ -677,6 +688,7 @@ def save_qos_config(new_cfg: dict) -> dict:
     for k in (
         "active_mode",
         "enable_tier_priority",
+        "enable_over_quota_borrowing",
         "notify_client_on_queue",
         "enable_overflow_fallback",
         "queue_timeout_sec",
@@ -728,11 +740,77 @@ def save_qos_config(new_cfg: dict) -> dict:
     return current
 
 
+def _record_wait_sample_locked(tier_id: str, waited_ms: int):
+    buf = QOS_WAIT_SAMPLES.setdefault(tier_id or "tier-basic", [])
+    buf.append(max(0, int(waited_ms)))
+    if len(buf) > 200:
+        del buf[:-200]
+
+
+def _dispatch_auth_notification(event_type: str, title: str, message: str, severity: str = "warning", metadata=None, debounce_sec: int = 120):
+    """Best-effort debounced notification dispatch to ai-auth multi-channel notifications."""
+    now = time.time()
+    with _NOTIFY_LOCK:
+        last = _NOTIFY_LAST_SENT.get(event_type, 0.0)
+        if now - last < debounce_sec:
+            return
+        _NOTIFY_LAST_SENT[event_type] = now
+
+    def _send():
+        url = f"{AUTH_HOST.rstrip('/')}/auth/notifications/internal-dispatch"
+        payload = json.dumps({
+            "event_type": event_type,
+            "title": title,
+            "message": message,
+            "severity": severity,
+            "metadata": metadata or {},
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "X-Sarrera-Internal-Key": LITELLM_KEY,
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=2.5):
+                pass
+        except Exception as exc:
+            logging.debug("Notification dispatch skipped (%s): %s", event_type, exc)
+
+    threading.Thread(target=_send, daemon=True).start()
+
+
+def _tier_is_starved_locked(tier_id: str, pools_cfg: dict) -> bool:
+    """Returns True if tier_id currently uses fewer slots than its summed deserved quota."""
+    total_deserved = 0
+    for p in pools_cfg.get("pools") or []:
+        q = (p.get("tier_quotas") or {}).get(tier_id) or {}
+        total_deserved += int(q.get("deserved_slots", 0))
+    if total_deserved <= 0:
+        return False
+    active_for_tier = sum(1 for r in ACTIVE_REQUESTS.values() if r.get("tier") == tier_id)
+    return active_for_tier < total_deserved
+
+
 def _sort_waiting_queue_locked(cfg: dict):
-    """Sorts WAITING_QUEUE in-place by (-priority, enqueued_at) if tier priority is active, else FIFO."""
-    if cfg.get("enable_tier_priority", True):
-        WAITING_QUEUE.sort(key=lambda item: (-int(item.get("priority", 10)), float(item.get("enqueued_at", 0.0))))
+    """Sorts WAITING_QUEUE in-place honoring fair-share reclaim (starved > borrowing) and tier priority."""
+    if not cfg.get("enable_tier_priority", True):
+        WAITING_QUEUE.sort(key=lambda item: float(item.get("enqueued_at", 0.0)))
+        return
+    if cfg.get("enable_over_quota_borrowing", True):
+        pools_cfg = pools_analytics.load_pools_config()
+        starved_cache = {}
+        def _sort_key(item):
+            tid = item.get("tier", "tier-basic")
+            if tid not in starved_cache:
+                starved_cache[tid] = 1 if _tier_is_starved_locked(tid, pools_cfg) else 0
+            return (-starved_cache[tid], -int(item.get("priority", 10)), float(item.get("enqueued_at", 0.0)))
+        WAITING_QUEUE.sort(key=_sort_key)
     else:
+        WAITING_QUEUE.sort(key=lambda item: (-int(item.get("priority", 10)), float(item.get("enqueued_at", 0.0))))
         WAITING_QUEUE.sort(key=lambda item: float(item.get("enqueued_at", 0.0)))
 
 
@@ -1622,6 +1700,31 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
         tier_id = ident["tier_id"]
         user_label = ident["user_id"] or ident["user_email"] or "client"
 
+        # Step 0.5: Sarrera 3-Layer Governance Policy Enforcement (Rules / Defaults / Imposed Assets)
+        policy_allowed, policy_out, policy_actions = governance_policies.apply_policy_to_inference_request(
+            req_body=body,
+            user_id=ident["user_id"],
+            group_ids=ident["groups"],
+            tier_id=tier_id,
+        )
+        if not policy_allowed:
+            _dispatch_auth_notification(
+                "policy_violation",
+                "Governance Policy Block",
+                f"User {user_label} blocked by 3-layer policy: {policy_actions}",
+                severity="warning",
+                metadata={"user": user_label, "tier": tier_id, "actions": policy_actions},
+            )
+            self._send_json(
+                403,
+                policy_out,
+                extra_headers={"X-Sarrera-Policy-Applied": ",".join(policy_actions)},
+            )
+            return
+        body = policy_out
+        if body.get("model"):
+            model_name = str(body["model"]).strip()
+
         # Step 1: Sarrera Guardrails & DLP Pre-Inference Inspection
         gr = guardrails.evaluate_inference_request(
             body=body,
@@ -1634,6 +1737,13 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
             siem_callback=_forward_dlp_siem_event,
         )
         if gr["decision"] == "block":
+            _dispatch_auth_notification(
+                "dlp_block",
+                "Guardrails DLP Block",
+                f"Blocked prompt from {user_label} (rules: {', '.join(gr['triggered_rules'])})",
+                severity="warning",
+                metadata={"user": user_label, "rules": gr["triggered_rules"], "scope": gr["scope_type"]},
+            )
             self._send_json(
                 400,
                 {
@@ -1867,9 +1977,13 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
 
                 waited_ms = int((time.time() - enqueued_at) * 1000)
                 QOS_COUNTERS["total_wait_ms"] += waited_ms
+                _record_wait_sample_locked(tier_id, waited_ms)
 
             started_at = time.time()
             node_label = chosen_host.get("node_name", chosen_host.get("host", "worker"))
+            chosen_ip = chosen_host.get("host", "")
+            norm_m = model_name.replace("ollama/", "").replace("openai/", "").strip().lower()
+            MODEL_LAST_USED[(chosen_ip, norm_m)] = started_at
             ACTIVE_REQUESTS[req_id] = {
                 "id": req_id,
                 "tier": tier_id,
@@ -1957,6 +2071,8 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
                     self.send_header("X-Sarrera-QoS-Wait-Ms", str(waited_ms))
                     self.send_header("X-Sarrera-Guardrails-Action", gr["decision"])
                     self.send_header("X-Sarrera-Guardrails-Scope", gr["scope_type"])
+                    if policy_actions:
+                        self.send_header("X-Sarrera-Policy-Applied", ",".join(policy_actions))
                     if guardrails_redacted:
                         self.send_header("X-Sarrera-Guardrails-Redacted-Count", str(gr["redacted_count"]))
                     for rhk, rhv in router_headers.items():
@@ -2007,7 +2123,7 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
 
         if path == "/health" or path == "":
-            self._send_json(200, {"status": "ok", "service": "sarrera-prometheus-discovery", "version": "1.15.0"})
+            self._send_json(200, {"status": "ok", "service": "sarrera-prometheus-discovery", "version": "1.16.0"})
             return
 
         if path.startswith("/v1/"):
@@ -2112,6 +2228,64 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
                         }
                     })
             self._send_json(200, targets)
+            return
+
+        if path == "/pools":
+            self._send_json(200, pools_analytics.load_pools_config())
+            return
+
+        if path == "/analytics/efficiency":
+            q = parse_qs(parsed.query)
+            idle_thr = int((q.get("idle_threshold_sec") or ["600"])[0] or 600)
+            inv = get_cached_hosts_inventory()
+            qos_snap = get_qos_status_snapshot()
+            pools_cfg = pools_analytics.load_pools_config()
+            with QOS_COND:
+                wait_copy = {k: list(v) for k, v in QOS_WAIT_SAMPLES.items()}
+            self._send_json(200, pools_analytics.compute_efficiency_snapshot(
+                inventory=inv,
+                qos_snapshot=qos_snap,
+                pools_cfg=pools_cfg,
+                model_last_used=dict(MODEL_LAST_USED),
+                wait_samples_by_tier=wait_copy,
+                idle_threshold_sec=max(30, idle_thr),
+            ))
+            return
+
+        if path == "/analytics/quota-fairness":
+            inv = get_cached_hosts_inventory()
+            qos_snap = get_qos_status_snapshot()
+            pools_cfg = pools_analytics.load_pools_config()
+            self._send_json(200, pools_analytics.compute_quota_fairness_snapshot(
+                qos_snapshot=qos_snap,
+                pools_cfg=pools_cfg,
+                inventory=inv,
+            ))
+            return
+
+        if path == "/analytics/cluster-health":
+            inv = get_cached_hosts_inventory()
+            qos_snap = get_qos_status_snapshot()
+            pools_cfg = pools_analytics.load_pools_config()
+            with QOS_COND:
+                wait_copy = {k: list(v) for k, v in QOS_WAIT_SAMPLES.items()}
+            eff = pools_analytics.compute_efficiency_snapshot(
+                inventory=inv,
+                qos_snapshot=qos_snap,
+                pools_cfg=pools_cfg,
+                model_last_used=dict(MODEL_LAST_USED),
+                wait_samples_by_tier=wait_copy,
+            )
+            self._send_json(200, pools_analytics.compute_cluster_health_summary(
+                inventory=inv,
+                qos_snapshot=qos_snap,
+                pools_cfg=pools_cfg,
+                efficiency_snapshot=eff,
+            ))
+            return
+
+        if path == "/policies":
+            self._send_json(200, governance_policies.list_policies())
             return
 
         if path == "/targets/all":
@@ -2449,6 +2623,71 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
             save_custom_hosts(custom)
             get_hosts_inventory()
             self._send_json(200, {"status": "deleted", "host": target_host})
+            return
+
+        if path == "/pools":
+            try:
+                rec = pools_analytics.save_pool(body)
+                self._send_json(200, {"pool": rec})
+            except ValueError as e:
+                self._send_json(400, {"error": str(e)})
+            return
+
+        if path == "/pools/delete":
+            try:
+                ok = pools_analytics.delete_pool(str(body.get("pool_id") or body.get("id") or ""))
+                if not ok:
+                    self._send_json(404, {"error": "Pool not found"})
+                    return
+                self._send_json(200, {"status": "deleted"})
+            except ValueError as e:
+                self._send_json(400, {"error": str(e)})
+            return
+
+        if path == "/models/size-estimate":
+            inv = get_cached_hosts_inventory()
+            pools_cfg = pools_analytics.load_pools_config()
+            est = pools_analytics.estimate_model_vram(
+                model_name=str(body.get("model_name") or body.get("model") or ""),
+                params_b=body.get("params_b"),
+                quantization=str(body.get("quantization") or "Q4_K_M"),
+                context_length=int(body.get("context_length") or 8192),
+                kv_cache_dtype=str(body.get("kv_cache_dtype") or "fp16"),
+                inventory=inv,
+                pools_cfg=pools_cfg,
+            )
+            self._send_json(200, est)
+            return
+
+        if path == "/policies":
+            try:
+                rec = governance_policies.upsert_policy(body, actor=str(body.get("actor") or "admin"))
+                self._send_json(200, {"policy": rec})
+            except ValueError as e:
+                self._send_json(400, {"error": str(e)})
+            return
+
+        if path == "/policies/delete":
+            try:
+                ok = governance_policies.delete_policy(str(body.get("id") or ""))
+                if not ok:
+                    self._send_json(404, {"error": "Policy not found"})
+                    return
+                self._send_json(200, {"status": "deleted"})
+            except ValueError as e:
+                self._send_json(400, {"error": str(e)})
+            return
+
+        if path == "/policies/evaluate":
+            raw_groups = body.get("group_ids") or body.get("groups") or []
+            if isinstance(raw_groups, str):
+                raw_groups = [g.strip() for g in raw_groups.split(",") if g.strip()]
+            eff = governance_policies.evaluate_effective_policy(
+                user_id=str(body.get("user_id") or ""),
+                group_ids=raw_groups,
+                tier_id=str(body.get("tier_id") or ""),
+            )
+            self._send_json(200, eff)
             return
 
         if path == "/hosts/pull":

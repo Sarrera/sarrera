@@ -10,6 +10,7 @@ import '../../../core/providers/app_providers.dart';
 import '../../../core/services/totp_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../domain/user_model.dart';
+import 'ops_tabs.dart';
 import '../domain/group_model.dart';
 import '../../auth/presentation/login_dialog.dart';
 
@@ -148,6 +149,10 @@ class _UsersViewState extends ConsumerState<UsersView> {
                     groupsAsync: groupsAsync,
                     auth: auth,
                   );
+                case 4:
+                  return const ServiceAccountsTab();
+                case 5:
+                  return const AsyncReportsTab();
                 default:
                   return const SizedBox();
               }

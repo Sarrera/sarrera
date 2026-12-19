@@ -4,6 +4,20 @@ All notable changes to the Sarrera Edge Gateway and Governance Platform are docu
 
 ---
 
+## [v1.16.0] — 2026-12-19
+
+### 🚀 Enhancements & New Features (MINOR)
+* **Run:ai-Inspired Control Plane Operations, Node Pools, 3-Layer Policies, Async Reports, Notifications, Service Accounts, MCP Server & SRE Skills (`v1.16.0`)** — [Control Plane Ops](control-plane-ops.md) · [Node Pools & Sizing](../infrastructure/node-pools-and-sizing.md) · [Policies & Service Accounts](../governance-rbac/policies-and-service-accounts.md) · [MCP & SRE Skills](../clients/mcp-server-and-skills.md):
+  * **Real Efficiency, Idle VRAM & Cluster Health Verdicts (`services/discovery/pools_analytics_engine.py`, `DashboardView`, `CapacityView`)**: Global filter bar (`time_range`, `pool`, `tier`), per-pool `HEALTHY / DEGRADED / STUCK` verdicts, idle loaded VRAM detection, `P50 / P95 / P99` queue wait-time percentiles + buckets, and tier efficiency ranking (`WELL_UTILIZED / UNDER_UTILIZED / IDLE`).
+  * **Node Pools, Fair-Share Borrowing & Model VRAM Sizing (`NodesView`, `/pools*`, `/analytics/quota-fairness`, `/models/size-estimate`)**: Logical Node Pools with `deserved_slots`, `limit_slots`, `over_quota_weight`, `STARVED` vs `BORROWING` reclaim prioritization, over-subscription alerts, and pre-pull VRAM sizing & compatibility calculator.
+  * **3-Layer Governance Policies (`services/discovery/policy_engine.py`, `/policies*`, `GuardrailsView`)**: Cross-interface `Rules / Defaults / Imposed Assets` (`global -> group -> tier -> user`) with dry-run evaluator and `DISCOVERY_HOST` hook in `ai-agents`.
+  * **Multi-Channel Notifications & System Banners (`services/auth/ops_engine.py`, `SettingsView`, `SystemBannersBar`)**: SMTP non-destructive verification, SSRF-hardened Slack/JSON Webhooks, internal event dispatch (`dlp_block`, `policy_violation`, `agent_approval_pending`), and dismissible global UI banners.
+  * **Async CSV Reports & M2M Service Accounts (`UsersView`, `/auth/reports*`, `/auth/service-accounts*`)**: Background UTF-8 CSV exports across 4 report types with bulk delete, plus SHA-256-hashed `sarrera_sa_` Service Accounts with 1-time secret display and rotation.
+  * **Read-Only `sarrera-mcp-server` & 4 SRE Agent Skills (`services/mcp/`, `skills/`, `docker-compose.yml`, `config/Caddyfile`)**: Non-root `USER sarrera` MCP server (`stdio` + `http :8004`, `/admin/mcp*` behind `forward_auth`, `--allow-write-tools=false` default) exposing 12 read-only tools (+ 3 opt-in write tools) and 4 `agentskills.io` SRE diagnostic skills.
+  * **Guided Tour & 4-Language i18n (`GuidedTourDialog`, `app_localizations.dart`)**: 7-step interactive onboarding walkthrough, new collapsible sidebar submenus, and `es / en / eu / ca` localization.
+
+---
+
 ## [v1.15.0] — 2026-12-17
 
 ### ⚡ Enhancements & New Features (MINOR)

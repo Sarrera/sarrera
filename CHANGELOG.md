@@ -4,6 +4,20 @@ This document mirrors the official [Sarrera Documentation Changelog](docs/operat
 
 ---
 
+## [v1.16.0] — 2026-12-19
+
+### 🚀 Enhancements & New Features (MINOR)
+* **Run:ai-Inspired Control Plane Operations, Node Pools, 3-Layer Policies, Async Reports, Notifications, Service Accounts, MCP Server & SRE Skills (`v1.16.0`)** — [SPEC-005](spec/SPEC-control-plane-ops.md) · [Control Plane Ops](docs/operations/control-plane-ops.md) · [Node Pools & Sizing](docs/infrastructure/node-pools-and-sizing.md) · [Policies & Service Accounts](docs/governance-rbac/policies-and-service-accounts.md) · [MCP & SRE Skills](docs/clients/mcp-server-and-skills.md):
+  * **Real Efficiency, Idle VRAM & Cluster Health Verdicts (`services/discovery/pools_analytics_engine.py`, `DashboardView`, `CapacityView`)**: Added global filter bar (`time_range`, `pool`, `tier`), per-pool `HEALTHY / DEGRADED / STUCK` verdicts (distinguishing `pool_saturated` from `scheduler_stuck` and `nodes_offline`), idle loaded VRAM detection (`idle_vram_gb` / `vram_waste_percent`), `P50 / P95 / P99` queue wait-time percentiles + histogram buckets, and tier efficiency ranking (`WELL_UTILIZED / UNDER_UTILIZED / IDLE`).
+  * **Node Pools, Fair-Share Borrowing & Model VRAM Sizing (`NodesView`, `/pools*`, `/analytics/quota-fairness`, `/models/size-estimate`)**: Logical Node Pools (`pool-gpu-premium`, `pool-gpu-entry`, `pool-cpu`) with `deserved_slots`, `limit_slots`, `over_quota_weight`, `STARVED` vs `BORROWING` reclaim prioritization in QoS queue sorting, over-subscription alerts, and a pre-pull VRAM sizing & compatibility calculator (`FITS_PURE_VRAM`, `PARTIAL_CPU_OFFLOAD`, `INSUFFICIENT_VRAM`, `CPU_ONLY`).
+  * **3-Layer Governance Policies (`services/discovery/policy_engine.py`, `/policies*`, `GuardrailsView`)**: Cross-interface enforcement (`global -> group -> tier -> user`) separating hard **Rules** (`max_tokens_cap`, `max_temperature`, `forbidden_models`, `allowed_pools`, `max_agent_steps`), modifiable **Defaults**, and mandatory **Imposed Assets** (`imposed_system_prompt`, `imposed_mcp_connectors`, `imposed_dlp_preset`), with dry-run evaluator and optional `DISCOVERY_HOST` hook in `ai-agents`.
+  * **Multi-Channel Notifications & System Banners (`services/auth/ops_engine.py`, `SettingsView`, `SystemBannersBar`)**: SMTP config with non-destructive **Verify** (masked password), SSRF-hardened Slack/JSON Webhooks with **Test** & delivery log, internal debounced dispatch from `ai-discovery` and `ai-agents` (`agent_approval_pending`, `dlp_block`, `policy_violation`), and dismissible global UI banners visible in both Admin Console and Developer Workspace.
+  * **Async CSV Reports & M2M Service Accounts (`UsersView`, `/auth/reports*`, `/auth/service-accounts*`)**: Background UTF-8 CSV exports (`token_consumption`, `efficiency_utilization`, `quota_fairness`, `compliance_siem`) with lifecycle tracking and bulk delete; Service Accounts (`sarrera_sa_` tokens stored as SHA-256 hashes, 1-time secret modal, rotate, scopes, no TOTP MFA) accepted by `/auth/verify` and `Caddy`.
+  * **Read-Only `sarrera-mcp-server` & 4 SRE Agent Skills (`services/mcp/`, `skills/`, `docker-compose.yml`, `config/Caddyfile`)**: Zero-dependency non-root (`USER sarrera`) MCP server (`stdio` + `http :8004`, `/admin/mcp*` guarded by `forward_auth`, `--allow-write-tools=false` default) exposing 12 read-only tools (+ 3 opt-in write tools), CycloneDX 1.5 SBOM registration, and 4 `agentskills.io` SRE skills (`sarrera-cluster-health-summary`, `sarrera-audit-quota-fairness`, `sarrera-vram-utilization-overview`, `sarrera-diagnose-failed-request`).
+  * **Guided Tour & 4-Language i18n (`GuidedTourDialog`, `app_localizations.dart`)**: Added 7-step interactive walkthrough trigger in top bar & Settings, collapsible sidebar submenus for new tabs, and full `es / en / eu / ca` localization.
+
+---
+
 ## [v1.15.0] — 2026-12-17
 
 ### ⚡ Enhancements & New Features (MINOR)

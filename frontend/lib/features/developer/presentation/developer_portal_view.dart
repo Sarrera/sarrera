@@ -8,6 +8,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/presentation/account_security_dialog.dart';
 import '../../settings/presentation/settings_dialog.dart';
+import '../../shell/widgets/system_banners_bar.dart';
 import '../../users/domain/user_model.dart';
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;
@@ -154,6 +155,10 @@ models:
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 16),
+                  child: SystemBannersBar(),
+                ),
                 // Top Welcome Card
                 Card(
                   child: Container(

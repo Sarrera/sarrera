@@ -44,6 +44,10 @@ int usersTabIndex(String? tab) {
       return 2;
     case 'ldap':
       return 3;
+    case 'service_accounts':
+      return 4;
+    case 'reports':
+      return 5;
     case 'users':
     default:
       return 0;
@@ -56,6 +60,10 @@ int nodesTabIndex(String? tab) {
       return 1;
     case 'access':
       return 2;
+    case 'pools':
+      return 3;
+    case 'sizing':
+      return 4;
     case 'hosts':
     default:
       return 0;
@@ -70,7 +78,21 @@ int guardrailsTabIndex(String? tab) {
       return 2;
     case 'history':
       return 3;
+    case 'policies':
+      return 4;
     case 'global':
+    default:
+      return 0;
+  }
+}
+
+int settingsTabIndex(String? tab) {
+  switch (tab) {
+    case 'notifications':
+      return 1;
+    case 'mcp':
+      return 2;
+    case 'appearance':
     default:
       return 0;
   }
@@ -218,7 +240,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/settings',
-            builder: (context, state) => const SettingsView(),
+            builder: (context, state) => SettingsView(
+              selectedTab: settingsTabIndex(state.uri.queryParameters['tab']),
+            ),
           ),
         ],
       ),
