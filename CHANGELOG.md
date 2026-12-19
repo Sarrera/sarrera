@@ -4,6 +4,17 @@ This document mirrors the official [Sarrera Documentation Changelog](docs/operat
 
 ---
 
+## [v1.16.1] — 2026-12-19
+
+### 🐛 Bug Fixes & Performance (PATCH)
+* **Sub-100ms Parallel Host Discovery, Live Hosts in Node Pools & Accurate Cluster Health (`services/discovery/app.py`, `pools_analytics_engine.py`, `NodeRepository`, `NodePoolsTab`)**:
+  * **Eliminated 5.1s DNS Hang & `BrokenPipeError`**: Added cached DNS resolvability check (`_can_resolve_host`) and fast TCP pre-checks (`_url_port_open`, 0.45s) before probing optional Docker aliases (`ai-ollama-local` / `ai-magnitude-local`), parallelized host probes with `ThreadPoolExecutor`, added single-flight locking on cold `/hosts` cache misses, used cached inventory on `GET /hosts` (with `?refresh=1` opt-in), and handled client disconnects cleanly.
+  * **Accurate Pool Classification & Non-Oversubscribed Defaults**: Fixed `DEFAULT_POOLS` so `gpu-worker` (`sarrera-node-2`) maps to `pool-gpu-premium`, excluded unreachable `control-plane` hubs (`sarrera-node-1`) from falsely triggering `STUCK: nodes_offline` in `/analytics/cluster-health`, and balanced default `deserved_slots` so healthy 2-slot nodes report `HEALTHY`.
+  * **Live Discovered Hosts in `NodePoolsTab` & Resilient `NodeRepository`**: Enriched `GET /pools` with `resolved_hosts`, `available_hosts`, and `unassigned_hosts`, displayed live host chips inside each Node Pool card + unassigned control-plane strip + clickable `FilterChip` host picker in the pool editor, and added 1-retry error surfacing in `NodeRepository.getHostsInventory()`.
+  * **Resilient Multi-Node Deploy Script (`scripts/deploy-multipass.sh`)**: Scoped remote `docker compose pull` to Sarrera's own services (`auth discovery agents mcp caddy`) with `--no-build` so external third-party registry hiccups never interrupt cluster rollouts.
+
+---
+
 ## [v1.16.0] — 2026-12-19
 
 ### 🚀 Enhancements & New Features (MINOR)

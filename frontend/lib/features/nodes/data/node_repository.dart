@@ -254,32 +254,40 @@ class NodeRepository {
     }
   }
 
-  Future<List<HostModel>> getHostsInventory() async {
-    try {
-      final results = await Future.wait([
-        _client.dio.get('/admin/discovery/hosts'),
-        fetchPrometheusMetrics(),
-      ]);
-      final res = results[0] as Response;
-      final metricsMap = results[1] as Map<String, NodeHardwareMetrics>;
-
-      if (res.statusCode == 200 && res.data is Map) {
-        final List<dynamic> rawHosts = res.data['hosts'] as List<dynamic>? ?? [];
-        return rawHosts.whereType<Map>().map((item) {
-          final map = item.cast<String, dynamic>();
-          final host = map['host']?.toString() ?? '';
-          final nodeName = map['node_name']?.toString() ?? '';
-          final metrics = metricsMap[host] ??
-              metricsMap['$host:9100'] ??
-              (nodeName.isNotEmpty ? metricsMap[nodeName] : null);
-          return HostModel.fromJson(map, metrics);
-        }).toList();
+  Future<List<HostModel>> getHostsInventory({bool forceRefresh = false}) async {
+    final hostsUrl = forceRefresh ? '/admin/discovery/hosts?refresh=1' : '/admin/discovery/hosts';
+    Response? res;
+    Object? lastErr;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final results = await Future.wait([
+          _client.dio.get(hostsUrl),
+          fetchPrometheusMetrics(),
+        ]);
+        res = results[0] as Response;
+        final metricsMap = results[1] as Map<String, NodeHardwareMetrics>;
+        if (res.statusCode == 200 && res.data is Map) {
+          final List<dynamic> rawHosts = res.data['hosts'] as List<dynamic>? ?? [];
+          return rawHosts.whereType<Map>().map((item) {
+            final map = item.cast<String, dynamic>();
+            final host = map['host']?.toString() ?? '';
+            final nodeName = map['node_name']?.toString() ?? '';
+            final metrics = metricsMap[host] ??
+                metricsMap['$host:9100'] ??
+                (nodeName.isNotEmpty ? metricsMap[nodeName] : null);
+            return HostModel.fromJson(map, metrics);
+          }).toList();
+        }
+        lastErr = 'HTTP ${res.statusCode}: respuesta inesperada de /admin/discovery/hosts';
+      } catch (e) {
+        lastErr = e;
+        debugPrint('Attempt ${attempt + 1} fetching hosts inventory failed: $e');
       }
-      return [];
-    } catch (e) {
-      debugPrint('Error fetching hosts inventory: $e');
-      return [];
+      if (attempt == 0) {
+        await Future.delayed(const Duration(milliseconds: 350));
+      }
     }
+    throw Exception('No se pudo cargar el inventario de hosts: $lastErr');
   }
 
   Future<Map<String, dynamic>> registerHost({

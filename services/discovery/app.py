@@ -3,7 +3,9 @@ import json
 import time
 import secrets
 import logging
+import socket
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from http.server import HTTPServer, ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 import urllib.request
@@ -35,7 +37,12 @@ PULLS_LOCK = threading.Lock()
 # Cache for hosts inventory to make real-time /qos/status polling sub-millisecond
 _INVENTORY_CACHE = {"timestamp": 0.0, "data": None}
 _INVENTORY_LOCK = threading.Lock()
+_INVENTORY_PROBE_LOCK = threading.Lock()
 INVENTORY_CACHE_TTL = 3.0
+
+# Short cache for DNS resolvability checks so optional containers (ai-ollama-local) never stall 5s
+_DNS_CACHE = {}
+_DNS_CACHE_LOCK = threading.Lock()
 
 # Cache for LiteLLM /model/info so inference routing stays sub-millisecond
 _LITELLM_MODELS_CACHE = {"timestamp": 0.0, "data": None}
@@ -255,22 +262,60 @@ def resolve_ollama_action_url(api_base: str) -> str:
     return resolved
 
 
+def _can_resolve_host(hostname: str, ttl: float = 60.0) -> bool:
+    """Cached DNS resolvability check so missing optional Docker aliases fail in <1ms."""
+    host = (hostname or "").strip().lower()
+    if not host:
+        return False
+    now = time.monotonic()
+    with _DNS_CACHE_LOCK:
+        cached = _DNS_CACHE.get(host)
+        if cached is not None and (now - cached[0]) < ttl:
+            return cached[1]
+    ok = False
+    try:
+        socket.getaddrinfo(host, None)
+        ok = True
+    except OSError:
+        ok = False
+    with _DNS_CACHE_LOCK:
+        _DNS_CACHE[host] = (now, ok)
+    return ok
+
+
+def _url_port_open(url: str, default_port: int, timeout: float = 0.45) -> bool:
+    try:
+        parsed = urlparse(url)
+        host = parsed.hostname or ""
+        port = parsed.port or default_port
+        if not host:
+            return False
+        if not _can_resolve_host(host):
+            return False
+        return is_port_open(host, port, timeout=timeout)
+    except Exception:
+        return False
+
+
 def probe_ollama_node(api_base: str, timeout=3.0):
     """Probes an Ollama endpoint for version, latency, installed models (/api/tags), and loaded VRAM models (/api/ps)."""
     resolved = normalize_api_base(api_base)
     manager_host = extract_host(os.environ.get("MANAGER_HOST", ""))
     target_host = extract_host(resolved)
     candidates = [resolved]
-    if manager_host and target_host == manager_host:
+    if manager_host and target_host == manager_host and _can_resolve_host("ai-ollama-local"):
         candidates.append("http://ai-ollama-local:11434")
 
     version_data = {}
     latency_ms = 0
     active_url = resolved
-    last_err = None
+    last_err = "Inference port 11434 unreachable"
     reachable = False
 
     for cand in candidates:
+        if not _url_port_open(cand, 11434, timeout=0.45):
+            last_err = f"Port unreachable on {cand}"
+            continue
         start = time.monotonic()
         try:
             req = urllib.request.Request(f"{cand}/api/version")
@@ -354,16 +399,19 @@ def probe_magnitude_node(api_base: str, timeout=3.0):
     manager_host = extract_host(os.environ.get("MANAGER_HOST", ""))
     target_host = extract_host(resolved)
     candidates = [resolved]
-    if manager_host and target_host == manager_host:
+    if manager_host and target_host == manager_host and _can_resolve_host("ai-magnitude-local"):
         candidates.append("http://ai-magnitude-local:10100/inference/v1")
 
     payload = {}
     latency_ms = 0
     version_str = "magnitude"
-    last_err = None
+    last_err = "Inference port 10100 unreachable"
     reachable = False
 
     for cand in candidates:
+        if not _url_port_open(cand, 10100, timeout=0.45):
+            last_err = f"Port unreachable on {cand}"
+            continue
         start = time.monotonic()
         try:
             req = urllib.request.Request(f"{cand.rstrip('/')}/models")
@@ -589,16 +637,15 @@ def get_hosts_inventory():
     with PULLS_LOCK:
         pulls_snapshot = dict(ACTIVE_PULLS)
 
-    enriched_hosts = []
-    for n in nodes:
+    def _probe_one(n):
         host = n["host"]
         api_base = n["api_base"]
         eng = n.get("engine", "ollama")
-        probe = probe_inference_node(api_base, engine=eng, timeout=2.5)
+        probe = probe_inference_node(api_base, engine=eng, timeout=2.0)
         host_pulls = [
             v for k, v in pulls_snapshot.items() if k.startswith(f"{host}|")
         ]
-        enriched_hosts.append({
+        return {
             "host": host,
             "node_name": n["node_name"],
             "api_base": probe.get("api_base") or api_base,
@@ -615,7 +662,13 @@ def get_hosts_inventory():
             "running_models": probe.get("running_models", []),
             "litellm_routes": routes_by_host.get(host, []),
             "active_pulls": host_pulls,
-        })
+        }
+
+    if nodes:
+        with ThreadPoolExecutor(max_workers=min(8, max(1, len(nodes)))) as ex:
+            enriched_hosts = list(ex.map(_probe_one, nodes))
+    else:
+        enriched_hosts = []
 
     result = {
         "count": len(enriched_hosts),
@@ -635,10 +688,16 @@ def get_cached_hosts_inventory(max_age=INVENTORY_CACHE_TTL):
     if cached is not None and (now - ts) < max_age:
         return cached
     if cached is not None:
-        # Refresh asynchronously so caller gets sub-ms response
         threading.Thread(target=get_hosts_inventory, daemon=True).start()
         return cached
-    return get_hosts_inventory()
+    with _INVENTORY_PROBE_LOCK:
+        now = time.monotonic()
+        with _INVENTORY_LOCK:
+            cached = _INVENTORY_CACHE["data"]
+            ts = _INVENTORY_CACHE["timestamp"]
+        if cached is not None and (now - ts) < max_age:
+            return cached
+        return get_hosts_inventory()
 
 
 # ==============================================================================
@@ -1469,14 +1528,17 @@ def _run_background_pull(host: str, api_base: str, model_name: str):
 class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
     def _send_json(self, status_code, data, extra_headers=None):
         payload = json.dumps(data).encode("utf-8")
-        self.send_response(status_code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(payload)))
-        if extra_headers:
-            for hk, hv in extra_headers.items():
-                self.send_header(hk, hv)
-        self.end_headers()
-        self.wfile.write(payload)
+        try:
+            self.send_response(status_code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            if extra_headers:
+                for hk, hv in extra_headers.items():
+                    self.send_header(hk, hv)
+            self.end_headers()
+            self.wfile.write(payload)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def _read_json_body(self):
         length = int(self.headers.get("Content-Length", "0") or "0")
@@ -2123,7 +2185,7 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
 
         if path == "/health" or path == "":
-            self._send_json(200, {"status": "ok", "service": "sarrera-prometheus-discovery", "version": "1.16.0"})
+            self._send_json(200, {"status": "ok", "service": "sarrera-prometheus-discovery", "version": "1.16.1"})
             return
 
         if path.startswith("/v1/"):
@@ -2181,7 +2243,9 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/hosts":
-            self._send_json(200, get_hosts_inventory())
+            refresh_flag = (query.get("refresh") or [""])[0].strip()
+            inv = get_hosts_inventory() if refresh_flag in ("1", "true", "yes") else get_cached_hosts_inventory()
+            self._send_json(200, inv)
             return
 
         if path == "/targets/node-exporter":
@@ -2231,7 +2295,8 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/pools":
-            self._send_json(200, pools_analytics.load_pools_config())
+            inv = get_cached_hosts_inventory()
+            self._send_json(200, pools_analytics.build_pools_with_hosts(inv))
             return
 
         if path == "/analytics/efficiency":

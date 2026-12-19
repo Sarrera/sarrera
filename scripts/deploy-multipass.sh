@@ -13,7 +13,7 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ORG="cloudresources"
-VERSION="${VERSION:-1.16.0}"
+VERSION="${VERSION:-1.16.1}"
 
 echo "=========================================================="
 echo " Sarrera Multi-Node Cluster Deployment (${ORG} / v${VERSION})"
@@ -54,8 +54,8 @@ multipass exec sarrera-node-1 -- bash -c "
   rm -f /tmp/sarrera-manager.tar.gz &&
   find /opt/sarrera -name '._*' -delete &&
   cd /opt/sarrera &&
-  docker compose pull &&
-  docker compose up -d
+  docker compose pull auth discovery agents mcp caddy &&
+  docker compose up -d --no-build
 "
 
 # 4. Sync Worker Stack to sarrera-node-2 and sarrera-node-3

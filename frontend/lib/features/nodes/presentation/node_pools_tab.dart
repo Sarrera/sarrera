@@ -13,6 +13,8 @@ class NodePoolsTab extends StatefulWidget {
 class _NodePoolsTabState extends State<NodePoolsTab> {
   final OpsService _ops = OpsService();
   List<Map<String, dynamic>> _pools = [];
+  List<Map<String, dynamic>> _availableHosts = [];
+  List<Map<String, dynamic>> _unassignedHosts = [];
   bool _loading = true;
   String? _error;
 
@@ -30,8 +32,16 @@ class _NodePoolsTabState extends State<NodePoolsTab> {
     try {
       final data = await _ops.listPools();
       final raw = data['pools'];
+      final rawAvail = data['available_hosts'];
+      final rawUnassigned = data['unassigned_hosts'];
       setState(() {
         _pools = raw is List ? raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : [];
+        _availableHosts = rawAvail is List
+            ? rawAvail.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+            : [];
+        _unassignedHosts = rawUnassigned is List
+            ? rawUnassigned.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+            : [];
         _loading = false;
       });
     } catch (e) {
@@ -128,6 +138,51 @@ class _NodePoolsTabState extends State<NodePoolsTab> {
                     ],
                   ),
                   const SizedBox(height: 10),
+                  if (_availableHosts.isNotEmpty) ...[
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('Seleccionar hosts descubiertos (clic para asignar)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                    ),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: _availableHosts.map((h) {
+                          final hip = h['host']?.toString() ?? '';
+                          final name = h['node_name']?.toString() ?? hip;
+                          final online = h['reachable'] == true;
+                          final currentList = hostsCtrl.text
+                              .split(',')
+                              .map((s) => s.trim())
+                              .where((s) => s.isNotEmpty)
+                              .toSet();
+                          final selected = currentList.contains(hip);
+                          return FilterChip(
+                            selected: selected,
+                            avatar: Icon(
+                              Icons.circle,
+                              size: 8,
+                              color: online ? AppTheme.success : AppTheme.error,
+                            ),
+                            label: Text('$name ($hip)', style: const TextStyle(fontSize: 11)),
+                            onSelected: (v) {
+                              setLocal(() {
+                                if (v) {
+                                  currentList.add(hip);
+                                } else {
+                                  currentList.remove(hip);
+                                }
+                                hostsCtrl.text = currentList.join(', ');
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   TextField(
                     controller: hostsCtrl,
                     decoration: const InputDecoration(
@@ -272,6 +327,10 @@ class _NodePoolsTabState extends State<NodePoolsTab> {
               final hosts = ((p['hosts'] as List?) ?? []).map((e) => e.toString()).toList();
               final borrowing = p['enable_over_quota_borrowing'] != false;
               final tq = (p['tier_quotas'] as Map?) ?? {};
+              final resolvedHosts = ((p['resolved_hosts'] as List?) ?? [])
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList();
               return Container(
                 width: 360,
                 padding: const EdgeInsets.all(18),
@@ -321,9 +380,42 @@ class _NodePoolsTabState extends State<NodePoolsTab> {
                     ],
                     const SizedBox(height: 10),
                     Text(
-                      'Hosts explícitos: ${hosts.isEmpty ? "Auto por rol" : hosts.join(", ")}',
-                      style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                      'Hosts en este pool (${resolvedHosts.length}) · ${hosts.isEmpty ? "Auto por rol" : "Asignación explícita"}:',
+                      style: TextStyle(fontSize: 11, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
                     ),
+                    const SizedBox(height: 6),
+                    if (resolvedHosts.isEmpty)
+                      Text('Sin nodos activos asignados actualmente', style: TextStyle(fontSize: 11, color: AppTheme.textMuted))
+                    else
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: resolvedHosts.map((rh) {
+                          final online = rh['reachable'] == true;
+                          final c = online ? AppTheme.success : AppTheme.error;
+                          final mode = rh['explicit'] == true ? 'Explícito' : 'Auto';
+                          return Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: c.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: c.withValues(alpha: 0.35)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.circle, size: 7, color: c),
+                                const SizedBox(width: 5),
+                                Text(
+                                  '${rh['node_name']} · ${rh['host']} · ${rh['models_count'] ?? 0} mod · $mode',
+                                  style: TextStyle(fontSize: 10.5, color: AppTheme.textPrimary, fontWeight: FontWeight.w500),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    const SizedBox(height: 6),
                     Text(
                       'Over-Quota Borrowing: ${borrowing ? "Activo" : "Desactivado"}',
                       style: TextStyle(fontSize: 11, color: borrowing ? AppTheme.success : AppTheme.textMuted),
@@ -350,6 +442,51 @@ class _NodePoolsTabState extends State<NodePoolsTab> {
               );
             }).toList(),
           ),
+          if (_unassignedHosts.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppTheme.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppTheme.surfaceBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Otros hosts detectados (Control Plane / Sin pool asignado)',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Nodos de gestión descubiertos sin motor Ollama/Magnitude activo. Puedes asignarlos explícitamente al editar un pool.',
+                    style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _unassignedHosts.map((uh) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppTheme.primary.withValues(alpha: 0.35)),
+                        ),
+                        child: Text(
+                          '${uh['node_name']} · ${uh['host']} · ${uh['role']}',
+                          style: TextStyle(fontSize: 11.5, color: AppTheme.textPrimary, fontWeight: FontWeight.w600),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

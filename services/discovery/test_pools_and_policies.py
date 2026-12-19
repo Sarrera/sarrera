@@ -40,6 +40,33 @@ class PoolsAnalyticsAndPolicyTests(unittest.TestCase):
         self.assertTrue(pae.delete_pool("pool-h100", config_path=self.pools_path))
         self.assertFalse(pae.delete_pool("pool-h100", config_path=self.pools_path))
 
+    def test_build_pools_with_hosts_and_control_plane_exclusion(self):
+        inv = {
+            "hosts": [
+                {"host": "192.168.252.46", "node_name": "sarrera-node-1", "role": "control-plane", "engine": "ollama", "reachable": False, "models": []},
+                {"host": "192.168.252.47", "node_name": "sarrera-node-2", "role": "gpu-worker", "engine": "ollama", "reachable": True, "latency_ms": 2, "models": ["a", "b"]},
+                {"host": "192.168.252.50", "node_name": "sarrera-node-3", "role": "cpu-worker", "engine": "ollama", "reachable": True, "latency_ms": 3, "models": ["a"]},
+            ]
+        }
+        enriched = pae.build_pools_with_hosts(inv, config_path=self.pools_path)
+        self.assertEqual(len(enriched["available_hosts"]), 3)
+        self.assertEqual([h["node_name"] for h in enriched["unassigned_hosts"]], ["sarrera-node-1"])
+        by_id = {p["pool_id"]: p for p in enriched["pools"]}
+        self.assertEqual([h["node_name"] for h in by_id["pool-gpu-premium"]["resolved_hosts"]], ["sarrera-node-2"])
+        self.assertEqual([h["node_name"] for h in by_id["pool-cpu"]["resolved_hosts"]], ["sarrera-node-3"])
+
+        qos_snap = {
+            "nodes": [
+                {"host": "192.168.252.46", "node_name": "sarrera-node-1", "role": "control-plane", "reachable": False, "max_slots": 2, "active_slots": 0},
+                {"host": "192.168.252.47", "node_name": "sarrera-node-2", "role": "gpu-worker", "reachable": True, "max_slots": 2, "active_slots": 0},
+                {"host": "192.168.252.50", "node_name": "sarrera-node-3", "role": "cpu-worker", "reachable": True, "max_slots": 2, "active_slots": 0},
+            ],
+            "active_requests": [],
+            "queue": [],
+        }
+        health = pae.compute_cluster_health_summary(inv, qos_snap, pools_cfg=pae.load_pools_config(self.pools_path))
+        self.assertEqual(health["verdict"], "HEALTHY")
+
     def test_quota_fairness_starved_borrowing_and_oversubscribed(self):
         pools_cfg = {
             "pools": [

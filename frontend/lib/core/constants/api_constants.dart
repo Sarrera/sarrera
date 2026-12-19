@@ -47,7 +47,7 @@ class ApiConstants {
   static const String prometheusQuery = '$prometheusBase/api/v1/query';
 
   // Platform Versioning (SemVer: MAJOR.MINOR.PATCH)
-  static const String appVersion = 'v1.16.0';
+  static const String appVersion = 'v1.16.1';
 
   // Control Plane Ops, Analytics, Pools, Policies, Reports & MCP (v1.16.0+)
   static const String discoveryBase = '/admin/discovery';

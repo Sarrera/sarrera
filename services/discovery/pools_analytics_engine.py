@@ -38,11 +38,11 @@ DEFAULT_POOLS: List[Dict[str, Any]] = [
         "accelerator_type": "gpu",
         "vram_per_node_gb": 24.0,
         "hosts": [],
-        "role_match": ["gpu-premium", "magnitude", "high-vram", "gpu-node"],
+        "role_match": ["gpu-premium", "gpu-worker", "magnitude", "high-vram", "gpu-node"],
         "enable_over_quota_borrowing": True,
         "tier_quotas": {
-            "tier-premium": {"deserved_slots": 4, "limit_slots": 6, "over_quota_weight": 3.0},
-            "tier-standard": {"deserved_slots": 2, "limit_slots": 4, "over_quota_weight": 2.0},
+            "tier-premium": {"deserved_slots": 1, "limit_slots": 4, "over_quota_weight": 3.0},
+            "tier-standard": {"deserved_slots": 1, "limit_slots": 3, "over_quota_weight": 2.0},
             "tier-basic": {"deserved_slots": 0, "limit_slots": 2, "over_quota_weight": 1.0},
         },
     },
@@ -53,12 +53,12 @@ DEFAULT_POOLS: List[Dict[str, Any]] = [
         "accelerator_type": "gpu",
         "vram_per_node_gb": 12.0,
         "hosts": [],
-        "role_match": ["gpu-entry", "gpu-worker", "entry"],
+        "role_match": ["gpu-entry", "entry"],
         "enable_over_quota_borrowing": True,
         "tier_quotas": {
-            "tier-premium": {"deserved_slots": 2, "limit_slots": 4, "over_quota_weight": 2.0},
-            "tier-standard": {"deserved_slots": 2, "limit_slots": 4, "over_quota_weight": 2.0},
-            "tier-basic": {"deserved_slots": 1, "limit_slots": 3, "over_quota_weight": 1.0},
+            "tier-premium": {"deserved_slots": 1, "limit_slots": 3, "over_quota_weight": 2.0},
+            "tier-standard": {"deserved_slots": 1, "limit_slots": 3, "over_quota_weight": 2.0},
+            "tier-basic": {"deserved_slots": 0, "limit_slots": 2, "over_quota_weight": 1.0},
         },
     },
     {
@@ -68,12 +68,12 @@ DEFAULT_POOLS: List[Dict[str, Any]] = [
         "accelerator_type": "cpu",
         "vram_per_node_gb": 0.0,
         "hosts": [],
-        "role_match": ["cpu", "worker-node", "cpu-cluster"],
+        "role_match": ["cpu-worker", "cpu", "cpu-cluster", "worker-node"],
         "enable_over_quota_borrowing": True,
         "tier_quotas": {
-            "tier-premium": {"deserved_slots": 1, "limit_slots": 4, "over_quota_weight": 1.5},
-            "tier-standard": {"deserved_slots": 1, "limit_slots": 4, "over_quota_weight": 1.5},
-            "tier-basic": {"deserved_slots": 2, "limit_slots": 4, "over_quota_weight": 1.0},
+            "tier-premium": {"deserved_slots": 0, "limit_slots": 2, "over_quota_weight": 1.5},
+            "tier-standard": {"deserved_slots": 1, "limit_slots": 2, "over_quota_weight": 1.5},
+            "tier-basic": {"deserved_slots": 1, "limit_slots": 2, "over_quota_weight": 1.0},
         },
     },
 ]
@@ -228,26 +228,35 @@ def delete_pool(pool_id: str, config_path: Optional[str] = None) -> bool:
     return True
 
 
-def resolve_host_pool(host_ip: str, host_role: str = "", pools_cfg: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def resolve_host_pool(
+    host_ip: str,
+    host_role: str = "",
+    pools_cfg: Optional[Dict[str, Any]] = None,
+    reachable: Optional[bool] = None,
+) -> Optional[Dict[str, Any]]:
     cfg = pools_cfg if isinstance(pools_cfg, dict) else load_pools_config()
     pools = cfg.get("pools") or []
     h_clean = str(host_ip or "").strip().lower()
     r_clean = str(host_role or "").strip().lower()
 
-    # 1. Explicit host assignment wins
+    # 1. Explicit host assignment always wins (even for control-plane hosts)
     for pool in pools:
         assigned = [str(x).strip().lower() for x in (pool.get("hosts") or [])]
         if h_clean and h_clean in assigned:
             return pool
 
-    # 2. Role substring fallback
+    # 2. Control-plane hubs without Ollama are management nodes, not failed GPU workers
+    if "control-plane" in r_clean and reachable is False:
+        return None
+
+    # 3. Role substring fallback
     for pool in pools:
         for token in (pool.get("role_match") or []):
             tok = str(token).strip().lower()
             if tok and (tok in r_clean or tok in h_clean):
                 return pool
 
-    # 3. Default to first pool (or synthetic)
+    # 4. Default to first pool (or synthetic)
     if pools:
         return pools[0]
     return {
@@ -257,6 +266,50 @@ def resolve_host_pool(host_ip: str, host_role: str = "", pools_cfg: Optional[Dic
         "vram_per_node_gb": 0.0,
         "enable_over_quota_borrowing": True,
         "tier_quotas": {},
+    }
+
+
+def build_pools_with_hosts(
+    inventory: Optional[Dict[str, Any]] = None,
+    config_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Returns configured pools enriched with live resolved_hosts, unassigned_hosts, and available_hosts."""
+    cfg = load_pools_config(config_path)
+    pools = [dict(p) for p in (cfg.get("pools") or [])]
+    inv_hosts = (inventory or {}).get("hosts") or []
+    resolved_by_pool: Dict[str, List[Dict[str, Any]]] = {p["pool_id"]: [] for p in pools}
+    unassigned_hosts: List[Dict[str, Any]] = []
+    available_hosts: List[Dict[str, Any]] = []
+
+    for h in inv_hosts:
+        hip = str(h.get("host") or "")
+        role = str(h.get("role") or "worker-node")
+        reachable = bool(h.get("reachable", False))
+        pool = resolve_host_pool(hip, role, cfg, reachable=reachable)
+        summary = {
+            "host": hip,
+            "node_name": str(h.get("node_name") or hip),
+            "role": role,
+            "engine": str(h.get("engine") or "ollama"),
+            "reachable": reachable,
+            "latency_ms": h.get("latency_ms"),
+            "models_count": len(h.get("models") or []),
+            "pool_id": pool["pool_id"] if pool else None,
+            "explicit": bool(pool and hip.lower() in [str(x).strip().lower() for x in (pool.get("hosts") or [])]),
+        }
+        available_hosts.append(summary)
+        if pool is None:
+            unassigned_hosts.append(summary)
+        else:
+            resolved_by_pool.setdefault(pool["pool_id"], []).append(summary)
+
+    for p in pools:
+        p["resolved_hosts"] = resolved_by_pool.get(p["pool_id"], [])
+
+    return {
+        "pools": pools,
+        "available_hosts": available_hosts,
+        "unassigned_hosts": unassigned_hosts,
     }
 
 
@@ -309,7 +362,9 @@ def compute_quota_fairness_snapshot(
     pool_nodes: Dict[str, List[Dict[str, Any]]] = {p["pool_id"]: [] for p in pools}
     for n in nodes:
         hip = n.get("host", "")
-        pool = resolve_host_pool(hip, n.get("role", ""), cfg)
+        pool = resolve_host_pool(hip, n.get("role", ""), cfg, reachable=bool(n.get("reachable", False)))
+        if pool is None:
+            continue
         pid = pool["pool_id"]
         host_to_pool[hip] = pid
         pool_nodes.setdefault(pid, []).append(n)
@@ -474,8 +529,8 @@ def compute_efficiency_snapshot(
             continue
         hip = str(h.get("host") or "")
         hname = str(h.get("node_name") or hip)
-        pool = resolve_host_pool(hip, h.get("role", ""), cfg)
-        pid = pool["pool_id"]
+        pool = resolve_host_pool(hip, h.get("role", ""), cfg, reachable=True)
+        pid = pool["pool_id"] if pool else "unassigned"
         for rm in h.get("running_models") or []:
             if isinstance(rm, str):
                 m_name = rm
@@ -603,7 +658,9 @@ def compute_cluster_health_summary(
         pid = p_rep["pool_id"]
         p_nodes = [
             n for n in nodes
-            if resolve_host_pool(n.get("host", ""), n.get("role", ""), cfg)["pool_id"] == pid
+            if (lambda rp: rp is not None and rp["pool_id"] == pid)(
+                resolve_host_pool(n.get("host", ""), n.get("role", ""), cfg, reachable=bool(n.get("reachable", False)))
+            )
         ]
         offline_nodes = [n.get("node_name", n.get("host", "")) for n in p_nodes if not n.get("reachable")]
         free_slots = int(p_rep.get("free_slots") or 0)
@@ -731,7 +788,9 @@ def estimate_model_vram(
     for h in hosts:
         hip = str(h.get("host") or "")
         hname = str(h.get("node_name") or hip)
-        pool = resolve_host_pool(hip, h.get("role", ""), cfg)
+        pool = resolve_host_pool(hip, h.get("role", ""), cfg, reachable=bool(h.get("reachable", False)))
+        if pool is None:
+            continue
         cap_gb = float(h.get("vram_total_gb") or pool.get("vram_per_node_gb") or 0.0)
         headroom = round(cap_gb - total_vram_gb, 2)
         if cap_gb <= 0:

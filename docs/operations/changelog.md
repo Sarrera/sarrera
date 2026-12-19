@@ -4,6 +4,17 @@ All notable changes to the Sarrera Edge Gateway and Governance Platform are docu
 
 ---
 
+## [v1.16.1] — 2026-12-19
+
+### 🐛 Bug Fixes & Performance (PATCH)
+* **Sub-100ms Parallel Host Discovery, Live Hosts in Node Pools & Accurate Cluster Health (`services/discovery/app.py`, `pools_analytics_engine.py`, `NodeRepository`, `NodePoolsTab`)**:
+  * **Eliminated 5.1s DNS Hang & `BrokenPipeError`**: Cached DNS checks (`_can_resolve_host`), 0.45s TCP pre-checks (`_url_port_open`), parallel `ThreadPoolExecutor` probing, single-flight inventory cache, `?refresh=1` support on `GET /hosts`, and clean disconnect handling.
+  * **Accurate Pool Classification & Healthy Defaults**: Mapped `gpu-worker` to `pool-gpu-premium`, excluded unreachable `control-plane` hubs from false `STUCK: nodes_offline` verdicts, and balanced default `deserved_slots` for 2-slot nodes.
+  * **Live Discovered Hosts in `NodePoolsTab` & Resilient `NodeRepository`**: `GET /pools` now returns `resolved_hosts`, `available_hosts`, and `unassigned_hosts`; pool cards display live host chips, unassigned hosts strip, and clickable `FilterChip` host selectors; `NodeRepository` retries once and surfaces errors explicitly.
+  * **Resilient Deploy (`scripts/deploy-multipass.sh`)**: Scoped remote `docker compose pull` to Sarrera services (`auth discovery agents mcp caddy`) with `--no-build`.
+
+---
+
 ## [v1.16.0] — 2026-12-19
 
 ### 🚀 Enhancements & New Features (MINOR)

@@ -25,7 +25,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-VERSION = "1.16.0"
+VERSION = "1.16.1"
 PROTOCOL_VERSION = "2024-11-05"
 
 logging.basicConfig(
