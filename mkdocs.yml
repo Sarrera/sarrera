@@ -68,9 +68,11 @@ nav:
       - Open WebUI: clients/open-webui.md
       - cURL & REST API: clients/curl-api.md
       - MCP Server & SRE Skills: clients/mcp-server-and-skills.md
+      - Run:ai (K8s) to Sarrera Guide: clients/runai-k8s-to-sarrera-guide.md
   - Infrastructure:
       - Inference Nodes: infrastructure/inference-nodes.md
       - Node Pools & VRAM Sizing: infrastructure/node-pools-and-sizing.md
+      - AI Workloads & Workbench (Zero-K8s): infrastructure/workloads-workbench.md
       - Load Balancing: infrastructure/load-balancing.md
   - Operations:
       - CLI Scripts: operations/scripts-reference.md

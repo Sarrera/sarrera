@@ -56,4 +56,4 @@ python3 cli/sarrera_cli.py inference submit my-llm -p proj-ml-ops --template tpl
 - **Included**: Projects, quotas, templates, assets, interactive workspaces with pause/resume & auto-pause, single-node batch training with fair-share & preemption, self-service inference auto-published to LiteLLM, exclusive/MIG GPU allocation, soft fractional GPU sharing (scheduler accounting + MPS + framework VRAM env caps), CLI, and MCP tools.
 - **Not included without Kubernetes**: Multi-node distributed gang scheduling (`PodGroups`), NVLink topology-aware placement, Knative horizontal autoscaling, and hard CUDA API interception (`HAMi-core`) for arbitrary non-cooperative scripts on shared GPUs.
 
-See [SPEC-006](../../spec/SPEC-workloads-engine.md) for the complete technical specification.
+See [SPEC-006](../../spec/SPEC-workloads-engine.md) for the complete technical specification, or the [Run:ai (K8s) to Sarrera User Manual](../clients/runai-k8s-to-sarrera-guide.md) for a side-by-side practitioner guide and walkthrough video.

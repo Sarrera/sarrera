@@ -38,6 +38,7 @@
   * [Open WebUI Portal](clients/open-webui.md)
   * [cURL & REST API](clients/curl-api.md)
   * [MCP Server & SRE Skills](clients/mcp-server-and-skills.md)
+  * [Run:ai (K8s) to Sarrera Guide](clients/runai-k8s-to-sarrera-guide.md)
 
 * **Infrastructure**
   * [Inference Compute Nodes](infrastructure/inference-nodes.md)
