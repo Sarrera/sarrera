@@ -6,7 +6,7 @@ This manual is written for **AI engineers, data scientists, MLOps practitioners,
 
 - **Technical specification:** [SPEC-006](../../spec/SPEC-workloads-engine.md)
 - **Operations overview:** [AI Workloads & Workbench](../infrastructure/workloads-workbench.md)
-- **Walkthrough video (`1440×810`, narrated):** [`assets/videos/sarrera-v1.17-runai-zero-k8s-guide.mp4`](../../assets/videos/sarrera-v1.17-runai-zero-k8s-guide.mp4)
+- **Walkthrough video (`1440×810`, narrated):** [Watch on YouTube](https://youtu.be/t3uKZRtHU9U) · [Local MP4](../../assets/videos/sarrera-v1.17-runai-zero-k8s-guide.mp4)
 
 ---
 

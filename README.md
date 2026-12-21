@@ -220,7 +220,7 @@ The complete enterprise operations manual, API reference, governance guides, and
 - [🧪 AI Workloads & Workbench (Zero-K8s)](docs/infrastructure/workloads-workbench.md) *(v1.17.0+)*
 - [📣 Control Plane Ops, Alerts & Reports](docs/operations/control-plane-ops.md) *(v1.16.0+)*
 - [🔌 MCP Server & SRE Skills](docs/clients/mcp-server-and-skills.md) *(v1.16.0+)*
-- [🧭 Run:ai (K8s) to Sarrera User Manual](docs/clients/runai-k8s-to-sarrera-guide.md) *(v1.17.0+)* · [🎬 Walkthrough Video](assets/videos/sarrera-v1.17-runai-zero-k8s-guide.mp4)
+- [🧭 Run:ai (K8s) to Sarrera User Manual](docs/clients/runai-k8s-to-sarrera-guide.md) *(v1.17.0+)* · [🎬 YouTube](https://youtu.be/t3uKZRtHU9U) · [MP4](assets/videos/sarrera-v1.17-runai-zero-k8s-guide.mp4)
 - [📊 Langfuse Observability & Telemetry](docs/observability/langfuse.md)
 - [📈 Prometheus Hardware Telemetry](docs/observability/prometheus-telemetry.md) *(v1.3.0+)*
 - [🔐 Multi-Factor Authentication](docs/governance-rbac/mfa.md) *(v1.3.0+)*
