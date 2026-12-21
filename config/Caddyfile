@@ -156,6 +156,54 @@
         }
     }
 
+    # Sarrera Zero-K8s AI Workloads Control Plane (Workspaces, Training, Inference & GPU Emulation)
+    handle_path /admin/workloads/* {
+        route {
+            request_header -X-User-Email
+            request_header -X-User-Name
+            request_header -X-User-Role
+            request_header -X-User-Groups
+
+            forward_auth auth:8002 {
+                uri /auth/verify
+                copy_headers X-User-Email X-User-Name X-User-Role X-User-Groups
+            }
+
+            reverse_proxy workloads:8005 {
+                flush_interval -1
+                header_up Host {upstream_hostport}
+                header_up X-Real-IP {remote_host}
+                header_up X-Forwarded-For {remote_host}
+                header_up X-Forwarded-Proto {scheme}
+            }
+        }
+    }
+
+    # Authenticated Interactive Workspace Proxy (HTTP + WebSocket for Lab / Jupyter / VS Code)
+    handle /ws/* {
+        route {
+            request_header -X-User-Email
+            request_header -X-User-Name
+            request_header -X-User-Role
+            request_header -X-User-Groups
+
+            forward_auth auth:8002 {
+                uri /auth/verify?portal=workloads&redirect=1
+                copy_headers X-User-Email X-User-Name X-User-Role X-User-Groups
+            }
+
+            reverse_proxy workloads:8005 {
+                flush_interval -1
+                header_up Host {upstream_hostport}
+                header_up X-Real-IP {remote_host}
+                header_up X-Forwarded-For {remote_host}
+                header_up X-Forwarded-Proto {scheme}
+                header_up Upgrade {http.upgrade}
+                header_up Connection {http.connection}
+            }
+        }
+    }
+
     # Sarrera MCP Server (Read-Only by Default; accepts Service Account Bearer token or session)
     handle_path /admin/mcp* {
         forward_auth auth:8002 {
@@ -451,6 +499,40 @@ agents.{$DOMAIN:localhost} {
             header_up X-Real-IP {remote_host}
             header_up X-Forwarded-For {remote_host}
             header_up X-Forwarded-Proto {scheme}
+        }
+    }
+}
+
+# Workloads Subdomain -> Sarrera Zero-K8s AI Workbench (Protected by Sarrera RBAC + SSO)
+workloads.{$DOMAIN:localhost} {
+    tls internal
+
+    handle /__sarrera_sso* {
+        reverse_proxy auth:8002
+    }
+    handle /auth/* {
+        reverse_proxy auth:8002
+    }
+
+    route {
+        request_header -X-User-Email
+        request_header -X-User-Name
+        request_header -X-User-Role
+        request_header -X-User-Groups
+
+        forward_auth auth:8002 {
+            uri /auth/verify?portal=workloads&redirect=1
+            copy_headers X-User-Email X-User-Name X-User-Role X-User-Groups
+        }
+
+        reverse_proxy workloads:8005 {
+            flush_interval -1
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            header_up Upgrade {http.upgrade}
+            header_up Connection {http.connection}
         }
     }
 }

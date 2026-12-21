@@ -1441,7 +1441,7 @@ def _sync_ldap_provider_to_litellm(provider):
     return synced_groups, synced_users
 
 
-ALL_PORTALS = ["chat", "langfuse", "litellm", "ollama", "minio", "prometheus", "discovery", "agents"]
+ALL_PORTALS = ["chat", "langfuse", "litellm", "ollama", "minio", "prometheus", "discovery", "agents", "workloads"]
 PORTAL_LABELS = {
     "chat": "Open WebUI (Chat & Playground)",
     "langfuse": "Langfuse v2 (Auditoría y Trazabilidad)",
@@ -1451,6 +1451,7 @@ PORTAL_LABELS = {
     "prometheus": "Prometheus Hardware Metrics",
     "discovery": "Node Discovery API",
     "agents": "Agent Substrate (Runtime & Approvals)",
+    "workloads": "AI Workbench & Workloads (Zero-K8s)",
 }
 MINIO_ROOT_USER = os.environ.get("MINIO_ROOT_USER", "minio_admin").strip()
 MINIO_ROOT_PASSWORD = os.environ.get("MINIO_ROOT_PASSWORD", "minio_password").strip()
@@ -2151,6 +2152,7 @@ class AuthHandler(BaseHTTPRequestHandler):
                 "prometheus": f"https://prometheus.{target_domain}{port_suffix}/__sarrera_sso?portal=prometheus&sarrera_sso={sso_token}" if not is_ip else f"https://{base_host}{port_suffix}/admin/prometheus/",
                 "discovery": f"https://{base_host}{port_suffix}/admin/discovery/hosts",
                 "agents": f"https://{base_host}{port_suffix}/#/agents",
+                "workloads": f"https://{base_host}{port_suffix}/#/workloads",
             }
             target_url = subdomain_map.get(portal_id, f"https://{base_host}{port_suffix}/")
             self.send_response(302)
@@ -2414,6 +2416,27 @@ class AuthHandler(BaseHTTPRequestHandler):
     # -- POST routes --------------------------------------------------------
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path.rstrip("/")
+
+        if path == "/auth/security/audit/internal":
+            auth_hdr = self.headers.get("Authorization", "")
+            tok = auth_hdr[7:].strip() if auth_hdr.startswith("Bearer ") else ""
+            if LITELLM_MASTER_KEY and not hmac.compare_digest(tok.encode(), LITELLM_MASTER_KEY.encode()):
+                return self._send_json(401, {"error": "Unauthorized internal audit call"})
+            try:
+                body = self._read_json_body()
+            except AuthError as e:
+                return self._send_json(e.status, e.body)
+            evt = record_security_audit_event(
+                str(body.get("event_type") or "WORKLOAD_EVENT"),
+                severity=body.get("severity", "INFO"),
+                actor=str(body.get("actor") or "system"),
+                source_ip=self._client_ip(),
+                target=str(body.get("target") or "workloads"),
+                outcome=str(body.get("outcome") or "SUCCESS"),
+                framework=str(body.get("framework") or "NIS2 / DORA / ENS / ISO27001"),
+                details=body.get("details") if isinstance(body.get("details"), dict) else {},
+            )
+            return self._send_json(201, {"status": "recorded", "event_id": evt.get("id")})
 
         if path == "/auth/logout":
             session = self._session()

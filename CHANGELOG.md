@@ -4,6 +4,18 @@ This document mirrors the official [Sarrera Documentation Changelog](docs/operat
 
 ---
 
+## [v1.17.0] — 2026-12-21
+
+### 🚀 Enhancements & New Features (MINOR)
+* **Zero-K8s Run:ai-Style AI Workloads Engine, GPU Emulation, AI Workbench & CLI (`v1.17.0`)** — [SPEC-006](spec/SPEC-workloads-engine.md) · [Workloads & Workbench](docs/infrastructure/workloads-workbench.md):
+  * **Worker Node Agent with GPU Emulation (`services/worker-agent/`, port `8006`)**: Zero-dependency Docker `AF_UNIX` executor (never exposes `/var/run/docker.sock` over TCP), authenticated via `WORKER_AGENT_TOKEN` (`hmac.compare_digest`), enforcing `no-new-privileges`, `cap-drop=ALL`, `PidsLimit=512`, CPU/RAM limits, and isolated `sarrera-user-workloads` network. Supports real `nvidia-smi` telemetry AND first-class `EMULATED_GPUS` (`<count>x<model>:<vram_gb>GB:<mps|exclusive|mig>`) with live container-label VRAM/fraction accounting.
+  * **Workloads Control Plane, Fair-Share Scheduler & WS Proxy (`services/workloads/`, port `8005`, non-root `USER sarrera`)**: SQLite WAL state for `Projects` (`Deserved / Limit / Over-Quota Weight`), `Environments` (built-in fast Python Lab, JupyterLab, VS Code `code-server`, checkpoint-aware PyTorch Training, fast emulated OpenAI Inference, vLLM), `Compute Profiles`, `Data Sources` (Volume/MinIO/Git), and 1-click `Templates`. Fair-Share scheduler with fractional GPU bin-packing, preemption (`SIGTERM` checkpoint grace for borrowing `training` jobs), idle auto-pause for `workspace`s, automatic LiteLLM Gateway registration for `inference` endpoints, SIEM SHA-256 audit emission, and pure-stdlib HTTP/WebSocket proxy at `/ws/<id>/*`.
+  * **Cross-Service Integrations**: Added `workloads` portal to `ai-auth` RBAC/SSO + internal `POST /auth/security/audit/internal` SIEM endpoint, workload governance fields in `policy_engine.py`, 3 read-only + 1 opt-in write MCP tools in `sarrera-mcp-server`, Caddy `/admin/workloads/*` + `/ws/*` + `workloads.<domain>` routes, and Docker Compose Hub/Worker definitions.
+  * **AI Workbench & Admin Workloads UI (`frontend/lib/features/workloads/`)**: Embedded `WorkbenchSection` inside `DeveloperPortalView` for end-users plus full 4-tab admin `WorkloadsView` (`/workloads`) with 4-language i18n (`es / en / eu / ca`).
+  * **Run:ai-Style CLI (`cli/sarrera_cli.py`)**: Zero-dependency Python CLI supporting `login`, `status`, `gpu status`, `project list`, `template list`, and `workspace | training | inference submit/list/pause/resume/stop/logs/delete/open`.
+
+---
+
 ## [v1.16.1] — 2026-12-19
 
 ### 🐛 Bug Fixes & Performance (PATCH)

@@ -42,6 +42,7 @@
 * **Infrastructure**
   * [Inference Compute Nodes](infrastructure/inference-nodes.md)
   * [Node Pools & VRAM Sizing](infrastructure/node-pools-and-sizing.md)
+  * [AI Workloads & Workbench (Zero-K8s)](infrastructure/workloads-workbench.md)
   * [Load Balancing & Resilience](infrastructure/load-balancing.md)
 
 * **Operations & Runbooks**

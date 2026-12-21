@@ -25,6 +25,10 @@ class _MockSarreraBackend(BaseHTTPRequestHandler):
             return self._send(200, {"total_reclaimable_slots": 2, "pools": []})
         if self.path.startswith("/analytics/efficiency"):
             return self._send(200, {"idle_vram_gb": 12.5, "idle_models_count": 1})
+        if self.path.startswith("/overview"):
+            return self._send(200, {"gpus_total": 2, "gpus_emulated": 2, "zero_k8s": True})
+        if self.path.startswith("/workloads"):
+            return self._send(200, {"workloads": []})
         return self._send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -59,6 +63,7 @@ class MCPServerTests(unittest.TestCase):
             discovery_url=self.mock_url,
             auth_url=self.mock_url,
             agents_url=self.mock_url,
+            workloads_url=self.mock_url,
             default_token="sarrera_sa_test",
         )
 
@@ -69,9 +74,10 @@ class MCPServerTests(unittest.TestCase):
         self.assertEqual(init_resp["result"]["serverInfo"]["version"], mcp_srv.VERSION)
 
         list_ro = ro.handle_jsonrpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-        self.assertEqual(len(list_ro["result"]["tools"]), 12)
+        self.assertEqual(len(list_ro["result"]["tools"]), 15)
         ro_names = {t["name"] for t in list_ro["result"]["tools"]}
         self.assertNotIn("create_consumption_report", ro_names)
+        self.assertNotIn("control_workload", ro_names)
 
         # Write tool rejected in read-only mode
         deny = ro.handle_jsonrpc({
@@ -82,10 +88,10 @@ class MCPServerTests(unittest.TestCase):
         })
         self.assertIn("error", deny)
 
-        # Write mode exposes all 15 tools
+        # Write mode exposes all 19 tools
         rw = mcp_srv.MCPServerCore(self._client(), allow_write_tools=True)
         list_rw = rw.handle_jsonrpc({"jsonrpc": "2.0", "id": 4, "method": "tools/list"})
-        self.assertEqual(len(list_rw["result"]["tools"]), 15)
+        self.assertEqual(len(list_rw["result"]["tools"]), 19)
 
     def test_read_tool_calls_and_http_transport(self):
         ro = mcp_srv.MCPServerCore(self._client(), allow_write_tools=False)
@@ -94,6 +100,8 @@ class MCPServerTests(unittest.TestCase):
             ("audit_quota_fairness", {}, "total_reclaimable_slots"),
             ("get_vram_utilization_overview", {"idle_threshold_sec": 300}, "idle_vram_gb"),
             ("estimate_model_vram", {"model_name": "llama3.3:70b"}, "breakdown_gb"),
+            ("get_workloads_gpu_overview", {}, "gpus_emulated"),
+            ("list_workloads", {}, "workloads"),
         ]:
             resp = ro.handle_jsonrpc({
                 "jsonrpc": "2.0",
@@ -114,7 +122,7 @@ class MCPServerTests(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{h_port}/health", timeout=3) as r:
                 health = json.loads(r.read().decode("utf-8"))
                 self.assertEqual(health["status"], "ok")
-                self.assertEqual(health["tools_count"], 12)
+                self.assertEqual(health["tools_count"], 15)
                 self.assertFalse(health["allow_write_tools"])
 
             req = urllib.request.Request(
@@ -125,7 +133,7 @@ class MCPServerTests(unittest.TestCase):
             )
             with urllib.request.urlopen(req, timeout=3) as r:
                 res = json.loads(r.read().decode("utf-8"))
-                self.assertEqual(len(res["result"]["tools"]), 12)
+                self.assertEqual(len(res["result"]["tools"]), 15)
         finally:
             http_srv.shutdown()
             http_srv.server_close()

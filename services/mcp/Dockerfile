@@ -3,7 +3,7 @@ FROM python:3.12-slim
 LABEL org.opencontainers.image.title="Sarrera MCP Server" \
       org.opencontainers.image.description="Read-only-by-default MCP Server exposing Sarrera Control Plane & SRE skills" \
       org.opencontainers.image.vendor="CloudResources" \
-      org.opencontainers.image.version="1.16.1"
+      org.opencontainers.image.version="1.17.0"
 
 RUN groupadd -r sarrera && useradd -r -g sarrera -d /app -s /sbin/nologin sarrera
 

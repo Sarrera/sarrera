@@ -65,16 +65,23 @@ def _default_policies_config() -> Dict[str, Any]:
                     "forbidden_models": [],
                     "allowed_pools": [],
                     "max_agent_steps": 16,
+                    "max_gpus_per_workload": None,
+                    "max_vram_gb_per_workload": None,
+                    "allowed_workload_images": [],
+                    "workspace_idle_timeout_min": None,
                 },
                 "defaults": {
                     "default_model": "",
                     "default_temperature": 0.4,
                     "default_max_tokens": 2048,
+                    "default_compute_profile": "",
+                    "default_project": "",
                 },
                 "imposed_assets": {
                     "imposed_system_prompt": "",
                     "imposed_mcp_connectors": [],
                     "imposed_dlp_preset": "",
+                    "imposed_workload_env": {},
                 },
                 "created_at": int(time.time()),
             }
@@ -164,16 +171,23 @@ def upsert_policy(
             "forbidden_models": _clean_str_list(rules_in.get("forbidden_models")),
             "allowed_pools": _clean_str_list(rules_in.get("allowed_pools")),
             "max_agent_steps": _opt_int(rules_in.get("max_agent_steps")),
+            "max_gpus_per_workload": (round(max(0.0, float(rules_in["max_gpus_per_workload"])), 3) if rules_in.get("max_gpus_per_workload") not in (None, "") else None),
+            "max_vram_gb_per_workload": (round(max(0.0, float(rules_in["max_vram_gb_per_workload"])), 2) if rules_in.get("max_vram_gb_per_workload") not in (None, "") else None),
+            "allowed_workload_images": _clean_str_list(rules_in.get("allowed_workload_images")),
+            "workspace_idle_timeout_min": _opt_int(rules_in.get("workspace_idle_timeout_min")),
         },
         "defaults": {
             "default_model": str(defaults_in.get("default_model") or "").strip(),
             "default_temperature": _opt_float(defaults_in.get("default_temperature")),
             "default_max_tokens": _opt_int(defaults_in.get("default_max_tokens")),
+            "default_compute_profile": str(defaults_in.get("default_compute_profile") or "").strip(),
+            "default_project": str(defaults_in.get("default_project") or "").strip(),
         },
         "imposed_assets": {
             "imposed_system_prompt": str(imposed_in.get("imposed_system_prompt") or "").strip(),
             "imposed_mcp_connectors": _clean_str_list(imposed_in.get("imposed_mcp_connectors")),
             "imposed_dlp_preset": str(imposed_in.get("imposed_dlp_preset") or "").strip(),
+            "imposed_workload_env": ({str(k): str(v) for k, v in (imposed_in.get("imposed_workload_env") or {}).items()} if isinstance(imposed_in.get("imposed_workload_env"), dict) else {}),
         },
         "updated_by": actor or "admin",
         "updated_at": int(time.time()),
@@ -253,16 +267,23 @@ def evaluate_effective_policy(
                 "forbidden_models": [],
                 "allowed_pools": [],
                 "max_agent_steps": None,
+                "max_gpus_per_workload": None,
+                "max_vram_gb_per_workload": None,
+                "allowed_workload_images": [],
+                "workspace_idle_timeout_min": None,
             },
             "defaults": {
                 "default_model": "",
                 "default_temperature": None,
                 "default_max_tokens": None,
+                "default_compute_profile": "",
+                "default_project": "",
             },
             "imposed_assets": {
                 "imposed_system_prompt": "",
                 "imposed_mcp_connectors": [],
                 "imposed_dlp_preset": "",
+                "imposed_workload_env": {},
             },
         }
 
@@ -278,19 +299,27 @@ def evaluate_effective_policy(
         "forbidden_models": [],
         "allowed_pools": [],
         "max_agent_steps": None,
+        "max_gpus_per_workload": None,
+        "max_vram_gb_per_workload": None,
+        "allowed_workload_images": [],
+        "workspace_idle_timeout_min": None,
     }
     defaults_out: Dict[str, Any] = {
         "default_model": "",
         "default_temperature": None,
         "default_max_tokens": None,
+        "default_compute_profile": "",
+        "default_project": "",
     }
     imposed_prompts: List[str] = []
     imposed_mcps: List[str] = []
     imposed_dlp = ""
+    imposed_wl_env: Dict[str, str] = {}
     dlp_rank = {"": 0, "audit": 1, "balanced": 2, "cloudflare_strict": 3, "strict_eu": 4, "eu_financial_strict": 4}
 
     forbidden_set = set()
     allowed_pools_acc: Optional[set] = None
+    allowed_images_acc: Optional[set] = None
 
     for pol in matched:
         r = pol.get("rules") or {}
@@ -303,11 +332,23 @@ def evaluate_effective_policy(
         if r.get("max_agent_steps") is not None:
             vs = int(r["max_agent_steps"])
             rules_out["max_agent_steps"] = vs if rules_out["max_agent_steps"] is None else min(rules_out["max_agent_steps"], vs)
+        if r.get("max_gpus_per_workload") is not None:
+            vg = float(r["max_gpus_per_workload"])
+            rules_out["max_gpus_per_workload"] = vg if rules_out["max_gpus_per_workload"] is None else min(rules_out["max_gpus_per_workload"], vg)
+        if r.get("max_vram_gb_per_workload") is not None:
+            vv = float(r["max_vram_gb_per_workload"])
+            rules_out["max_vram_gb_per_workload"] = vv if rules_out["max_vram_gb_per_workload"] is None else min(rules_out["max_vram_gb_per_workload"], vv)
+        if r.get("workspace_idle_timeout_min") is not None:
+            vt = int(r["workspace_idle_timeout_min"])
+            rules_out["workspace_idle_timeout_min"] = vt if rules_out["workspace_idle_timeout_min"] is None else min(rules_out["workspace_idle_timeout_min"], vt)
         for fm in r.get("forbidden_models") or []:
             forbidden_set.add(str(fm).strip().lower())
         ap = [str(x).strip().lower() for x in (r.get("allowed_pools") or []) if str(x).strip()]
         if ap:
             allowed_pools_acc = set(ap) if allowed_pools_acc is None else allowed_pools_acc.intersection(ap)
+        ai = [str(x).strip() for x in (r.get("allowed_workload_images") or []) if str(x).strip()]
+        if ai:
+            allowed_images_acc = set(ai) if allowed_images_acc is None else allowed_images_acc.intersection(ai)
 
         # Defaults: most-specific scope wins (matched is sorted general -> specific)
         d = pol.get("defaults") or {}
@@ -317,6 +358,10 @@ def evaluate_effective_policy(
             defaults_out["default_temperature"] = float(d["default_temperature"])
         if d.get("default_max_tokens") is not None:
             defaults_out["default_max_tokens"] = int(d["default_max_tokens"])
+        if str(d.get("default_compute_profile") or "").strip():
+            defaults_out["default_compute_profile"] = str(d["default_compute_profile"]).strip()
+        if str(d.get("default_project") or "").strip():
+            defaults_out["default_project"] = str(d["default_project"]).strip()
 
         # Imposed assets: union / concatenate / strictest DLP preset
         ia = pol.get("imposed_assets") or {}
@@ -330,9 +375,13 @@ def evaluate_effective_policy(
         dlp = str(ia.get("imposed_dlp_preset") or "").strip()
         if dlp and dlp_rank.get(dlp, 2) >= dlp_rank.get(imposed_dlp, 0):
             imposed_dlp = dlp
+        if isinstance(ia.get("imposed_workload_env"), dict):
+            for k, v in ia["imposed_workload_env"].items():
+                imposed_wl_env[str(k)] = str(v)
 
     rules_out["forbidden_models"] = sorted(forbidden_set)
     rules_out["allowed_pools"] = sorted(allowed_pools_acc) if allowed_pools_acc is not None else []
+    rules_out["allowed_workload_images"] = sorted(allowed_images_acc) if allowed_images_acc is not None else []
 
     return {
         "enabled": True,
@@ -346,6 +395,7 @@ def evaluate_effective_policy(
             "imposed_system_prompt": "\n\n".join(imposed_prompts),
             "imposed_mcp_connectors": imposed_mcps,
             "imposed_dlp_preset": imposed_dlp,
+            "imposed_workload_env": imposed_wl_env,
         },
     }
 

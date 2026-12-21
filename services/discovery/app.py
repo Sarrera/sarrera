@@ -2185,7 +2185,7 @@ class PrometheusDiscoveryHandler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
 
         if path == "/health" or path == "":
-            self._send_json(200, {"status": "ok", "service": "sarrera-prometheus-discovery", "version": "1.16.1"})
+            self._send_json(200, {"status": "ok", "service": "sarrera-prometheus-discovery", "version": "1.17.0"})
             return
 
         if path.startswith("/v1/"):

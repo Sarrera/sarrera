@@ -38,7 +38,7 @@ import sandbox_runner as sandbox
 
 logger = logging.getLogger("sarrera.agents")
 
-VERSION = "1.16.1"
+VERSION = "1.17.0"
 
 AGENTS_DB_PATH = os.environ.get("AGENTS_DB_PATH", "/data/sarrera_agents.db")
 ANALYTICS_DB_PATH = os.environ.get("ANALYTICS_DB_PATH", "/data/sarrera_analytics.db")

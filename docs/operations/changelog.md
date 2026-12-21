@@ -4,6 +4,16 @@ All notable changes to the Sarrera Edge Gateway and Governance Platform are docu
 
 ---
 
+## [v1.17.0] — 2026-12-21
+
+### 🚀 Enhancements & New Features (MINOR)
+* **Zero-K8s Run:ai-Style AI Workloads Engine, GPU Emulation, AI Workbench & CLI (`v1.17.0`)** — [Workloads & Workbench](../infrastructure/workloads-workbench.md):
+  * **Worker Node Agent with GPU Emulation (`services/worker-agent/`, `:8006`)**: Local `AF_UNIX` Docker executor hardened with `no-new-privileges`, `cap-drop=ALL`, `PidsLimit`, CPU/RAM limits, and `sarrera-user-workloads` isolation. Supports real `nvidia-smi` and `EMULATED_GPUS` (`2xRTX4090:24GB:mps`, `1xA100:80GB:mig`, `1xL4:16GB:exclusive`) with live VRAM/fraction accounting.
+  * **Workloads Control Plane & Scheduler (`services/workloads/`, `:8005`, non-root `USER sarrera`)**: Projects, Environments, Compute Profiles, Data Sources, 1-click Templates, Fair-Share scheduler with preemption & idle auto-pause, LiteLLM inference bridge, and HTTP/WebSocket `/ws/<id>/*` proxy.
+  * **AI Workbench UI & CLI (`frontend/lib/features/workloads/`, `cli/sarrera_cli.py`)**: Self-service developer Workbench, 4-tab admin `/workloads` portal, 4-language i18n, MCP tools (`list_workloads`, `get_workload_logs`, `get_workloads_gpu_overview`, `control_workload`), and Run:ai-style `sarrera` CLI.
+
+---
+
 ## [v1.16.1] — 2026-12-19
 
 ### 🐛 Bug Fixes & Performance (PATCH)

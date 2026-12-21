@@ -47,7 +47,7 @@ class ApiConstants {
   static const String prometheusQuery = '$prometheusBase/api/v1/query';
 
   // Platform Versioning (SemVer: MAJOR.MINOR.PATCH)
-  static const String appVersion = 'v1.16.1';
+  static const String appVersion = 'v1.17.0';
 
   // Control Plane Ops, Analytics, Pools, Policies, Reports & MCP (v1.16.0+)
   static const String discoveryBase = '/admin/discovery';
@@ -83,6 +83,19 @@ class ApiConstants {
   static const String governancePoliciesDelete = '$discoveryBase/policies/delete';
   static const String governancePoliciesEvaluate = '$discoveryBase/policies/evaluate';
 
+  // Zero-K8s AI Workloads & GPU Emulation (v1.17.0+)
+  static const String workloadsBase = '/admin/workloads';
+  static const String workloadsOverview = '$workloadsBase/overview';
+  static const String workloadsList = '$workloadsBase/workloads';
+  static const String workloadsProjects = '$workloadsBase/projects';
+  static const String workloadsEnvironments = '$workloadsBase/environments';
+  static const String workloadsComputeProfiles = '$workloadsBase/compute-profiles';
+  static const String workloadsDataSources = '$workloadsBase/data-sources';
+  static const String workloadsTemplates = '$workloadsBase/templates';
+  static const String workloadsWorkers = '$workloadsBase/workers';
+  static const String workloadsSchedulerTick = '$workloadsBase/scheduler/tick';
+  static String workspaceOpenUrl(String id) => '/ws/$id/';
+
   // Navigation Links & URLs
   static const String docsUrl = 'https://sarrera.github.io/sarrera/';
   static const String changelogUrl = 'https://sarrera.github.io/sarrera/#/operations/changelog';
@@ -100,6 +113,7 @@ class ApiConstants {
     'prometheus': 'Prometheus Metrics',
     'discovery': 'Node Discovery',
     'agents': 'Agent Substrate',
+    'workloads': 'AI Workbench',
   };
 
   static const Map<String, String> portalDescriptions = {
@@ -111,6 +125,7 @@ class ApiConstants {
     'prometheus': 'Telemetría hardware en tiempo real (CPU, RAM, VRAM y nodos)',
     'discovery': 'Servicio de autodescubrimiento e inventario de hosts del clúster',
     'agents': 'Sustrato soberano de agentes duraderos, aprobaciones HITL y artefactos',
+    'workloads': 'Workspaces interactivos, Training batch e Inference self-service sin Kubernetes',
   };
 
   static const List<String> allPortalIds = [
@@ -122,6 +137,7 @@ class ApiConstants {
     'prometheus',
     'discovery',
     'agents',
+    'workloads',
   ];
 
   /// Returns the Sarrera SSO + RBAC launch URL for any portal ID

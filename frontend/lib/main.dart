@@ -18,6 +18,7 @@ import 'features/capacity/presentation/capacity_view.dart';
 import 'features/router/presentation/smart_router_view.dart';
 import 'features/guardrails/presentation/guardrails_view.dart';
 import 'features/agents/presentation/agents_view.dart';
+import 'features/workloads/presentation/workloads_view.dart';
 import 'features/settings/presentation/settings_view.dart';
 
 /// Routes that require an administrator session.
@@ -30,6 +31,7 @@ const _adminRoutes = {
   '/capacity',
   '/router',
   '/agents',
+  '/workloads',
   '/guardrails',
   '/certificates',
   '/settings',
@@ -121,6 +123,20 @@ int agentsTabIndex(String? tab) {
     case 'schedules':
       return 3;
     case 'agents':
+    default:
+      return 0;
+  }
+}
+
+int workloadsTabIndex(String? tab) {
+  switch (tab) {
+    case 'projects':
+      return 1;
+    case 'assets':
+      return 2;
+    case 'gpus':
+      return 3;
+    case 'workloads':
     default:
       return 0;
   }
@@ -224,6 +240,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/agents',
             builder: (context, state) => AgentsView(
               selectedTab: agentsTabIndex(state.uri.queryParameters['tab']),
+            ),
+          ),
+          GoRoute(
+            path: '/workloads',
+            builder: (context, state) => WorkloadsView(
+              selectedTab: workloadsTabIndex(state.uri.queryParameters['tab']),
             ),
           ),
           GoRoute(

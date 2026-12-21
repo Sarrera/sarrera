@@ -13,7 +13,7 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ORG="cloudresources"
-VERSION="${VERSION:-1.16.1}"
+VERSION="${VERSION:-1.17.0}"
 
 echo "=========================================================="
 echo " Sarrera Multi-Node Cluster Deployment (${ORG} / v${VERSION})"
@@ -38,12 +38,18 @@ docker buildx build --builder multiarch-builder --platform linux/amd64,linux/arm
   -t "${ORG}/sarrera-mcp:${VERSION}" -t "${ORG}/sarrera-mcp:latest" --push "${REPO_DIR}/services/mcp"
 
 docker buildx build --builder multiarch-builder --platform linux/amd64,linux/arm64 \
+  -t "${ORG}/sarrera-workloads:${VERSION}" -t "${ORG}/sarrera-workloads:latest" --push "${REPO_DIR}/services/workloads"
+
+docker buildx build --builder multiarch-builder --platform linux/amd64,linux/arm64 \
+  -t "${ORG}/sarrera-worker-agent:${VERSION}" -t "${ORG}/sarrera-worker-agent:latest" --push "${REPO_DIR}/services/worker-agent"
+
+docker buildx build --builder multiarch-builder --platform linux/amd64,linux/arm64 \
   -t "${ORG}/sarrera-portal:${VERSION}" -t "${ORG}/sarrera-portal:latest" --push "${REPO_DIR}"
 
 # 3. Sync Manager Stack to sarrera-node-1
 echo "🚀 [3/4] Deploying Manager Stack to sarrera-node-1..."
 COPYFILE_DISABLE=1 tar -czf /tmp/sarrera-manager.tar.gz -C "${REPO_DIR}" \
-  docker-compose.yml .env .env.example Dockerfile config scripts docs assets services skills
+  docker-compose.yml .env .env.example Dockerfile config scripts docs assets services skills cli
 multipass transfer /tmp/sarrera-manager.tar.gz sarrera-node-1:/tmp/sarrera-manager.tar.gz
 rm -f /tmp/sarrera-manager.tar.gz
 
@@ -54,16 +60,23 @@ multipass exec sarrera-node-1 -- bash -c "
   rm -f /tmp/sarrera-manager.tar.gz &&
   find /opt/sarrera -name '._*' -delete &&
   cd /opt/sarrera &&
-  docker compose pull auth discovery agents mcp caddy &&
+  docker compose pull auth discovery agents mcp workloads caddy &&
   docker compose up -d --no-build
 "
 
-# 4. Sync Worker Stack to sarrera-node-2 and sarrera-node-3
+# 4. Sync Worker Stack (incl. worker-agent) to sarrera-node-2 and sarrera-node-3
 echo "🤖 [4/4] Ensuring Worker Nodes (sarrera-node-2, sarrera-node-3) are active..."
+COPYFILE_DISABLE=1 tar -czf /tmp/sarrera-worker-agent.tar.gz -C "${REPO_DIR}/services" worker-agent
 for NODE in sarrera-node-2 sarrera-node-3; do
   multipass transfer "${REPO_DIR}/deploy/multipass/worker-docker-compose.yml" "${NODE}:/home/ubuntu/docker-compose.yml"
-  multipass exec "${NODE}" -- sudo docker compose -f /home/ubuntu/docker-compose.yml up -d
+  multipass transfer /tmp/sarrera-worker-agent.tar.gz "${NODE}:/home/ubuntu/worker-agent.tar.gz"
+  multipass exec "${NODE}" -- bash -c "
+    tar -xzf /home/ubuntu/worker-agent.tar.gz -C /home/ubuntu &&
+    rm -f /home/ubuntu/worker-agent.tar.gz &&
+    NODE_NAME=${NODE} sudo -E docker compose -f /home/ubuntu/docker-compose.yml up -d --build
+  "
 done
+rm -f /tmp/sarrera-worker-agent.tar.gz
 
 echo "=========================================================="
 echo "✅ Deployment Complete!"

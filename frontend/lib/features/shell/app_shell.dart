@@ -370,6 +370,46 @@ class _AppShellState extends ConsumerState<AppShell> {
                         ],
                       ),
                       _ExpandableNavGroup(
+                        key: const ValueKey('nav_group_workloads'),
+                        title: i18n.t('nav.workloads'),
+                        icon: Icons.workspaces_outlined,
+                        activeIcon: Icons.workspaces,
+                        isActiveSection: location.startsWith('/workloads'),
+                        isExpanded: _expandedGroups.contains('/workloads'),
+                        onToggle: () => _toggleGroup('/workloads'),
+                        children: [
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_workloads_list'),
+                            title: i18n.t('nav.workloads.list'),
+                            icon: Icons.laptop_chromebook_outlined,
+                            isSelected: location.startsWith('/workloads') &&
+                                (currentTab == null || currentTab == 'workloads'),
+                            onTap: () => context.go('/workloads?tab=workloads'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_workloads_projects'),
+                            title: i18n.t('nav.workloads.projects'),
+                            icon: Icons.account_tree_outlined,
+                            isSelected: location.startsWith('/workloads') && currentTab == 'projects',
+                            onTap: () => context.go('/workloads?tab=projects'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_workloads_assets'),
+                            title: i18n.t('nav.workloads.assets'),
+                            icon: Icons.layers_outlined,
+                            isSelected: location.startsWith('/workloads') && currentTab == 'assets',
+                            onTap: () => context.go('/workloads?tab=assets'),
+                          ),
+                          _SubNavEntry(
+                            key: const ValueKey('nav_sub_workloads_gpus'),
+                            title: i18n.t('nav.workloads.gpus'),
+                            icon: Icons.developer_board_outlined,
+                            isSelected: location.startsWith('/workloads') && currentTab == 'gpus',
+                            onTap: () => context.go('/workloads?tab=gpus'),
+                          ),
+                        ],
+                      ),
+                      _ExpandableNavGroup(
                         key: const ValueKey('nav_group_guardrails'),
                         title: i18n.t('nav.guardrails'),
                         icon: Icons.policy_outlined,

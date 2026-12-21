@@ -10,6 +10,7 @@ import '../../auth/presentation/account_security_dialog.dart';
 import '../../settings/presentation/settings_dialog.dart';
 import '../../shell/widgets/system_banners_bar.dart';
 import '../../users/domain/user_model.dart';
+import '../../workloads/presentation/workbench_section.dart';
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;
 
@@ -440,6 +441,9 @@ models:
                     ),
                   ),
                 ),
+                const SizedBox(height: 24),
+                // Zero-K8s AI Workbench (Run:ai-style Workspaces, Training & Inference)
+                const WorkbenchSection(),
                 const SizedBox(height: 24),
                 // Allowed Portals RBAC & Single Sign-On Launcher
                 Card(

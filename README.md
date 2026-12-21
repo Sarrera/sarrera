@@ -48,7 +48,8 @@ It centralizes access to Large Language Models (hosted locally on Ollama, vLLM, 
 16. **Sovereign Agent Substrate (`ai-agents`)** *(v1.12.0+)*: Zero-dependency, non-root (`USER sarrera`) durable ReAct runtime with SHA-256 **Effect Journal** (at-most-once replay), `ToolRisk` tiers + **Human-in-the-Loop (`DurableApproval`)** gates, collaborative versioned artifacts (`HTTP 409`), outline-first documents, SSRF-hardened MCP connectors, scheduled tasks, GDPR Art. 17 memory erasure, and OpenAI-compatible `agent/<slug>` endpoints routed 100% through `ai-discovery:8001/v1`.
 17. **Node Pools, Fair-Share Borrowing & VRAM Sizing** *(v1.16.0+)*: Logical pools (`pool-gpu-premium`, `pool-gpu-entry`, `pool-cpu`) with `Deserved / Limit / Over-Quota Weight` quotas, `STARVED` vs `BORROWING` reclaim prioritization, idle loaded VRAM detection, P50/P95/P99 queue wait percentiles, per-pool `HEALTHY / DEGRADED / STUCK` verdicts, and a pre-pull Model VRAM Sizing calculator.
 18. **3-Layer Governance Policies, Notifications, Banners, CSV Reports & Service Accounts** *(v1.16.0+)*: Cross-interface `Rules / Defaults / Imposed Assets` policies (`global -> group -> tier -> user`), SMTP non-destructive verification, SSRF-hardened Slack/Webhooks, dismissible global System Banners, async UTF-8 CSV Reports (`pending -> processing -> ready/failed`), M2M Service Accounts (`sarrera_sa_` hashed with SHA-256), and a 7-step interactive Guided Tour.
-19. **Read-Only MCP Server & Operational SRE Skills** *(v1.16.0+)*: Zero-dependency, non-root `sarrera-mcp-server` (`ai-mcp:8004`, `/admin/mcp*`, `--allow-write-tools=false` by default) with 12 read-only tools (+ 3 opt-in write tools) and 4 `agentskills.io` SRE diagnostic skills under `skills/`.
+19. **Read-Only MCP Server & Operational SRE Skills** *(v1.16.0+)*: Zero-dependency, non-root `sarrera-mcp-server` (`ai-mcp:8004`, `/admin/mcp*`, `--allow-write-tools=false` by default) with 15 read-only tools (+ 4 opt-in write tools) and 4 `agentskills.io` SRE diagnostic skills under `skills/`.
+20. **Zero-K8s AI Workloads, GPU Emulation, AI Workbench & CLI** *(v1.17.0+)*: Run:ai-style `Workspaces` (interactive Lab/Jupyter/VS Code with `/ws/<id>/*` HTTP+WS proxy, pause/resume & idle auto-pause), batch `Training` (Fair-Share quotas & `SIGTERM` preemption), self-service `Inference` (auto-registered in LiteLLM), `EMULATED_GPUS` emulation mode, `worker-agent` (`AF_UNIX` Docker), and stdlib `sarrera` CLI — zero Kubernetes required.
 
 ---
 
@@ -216,6 +217,7 @@ The complete enterprise operations manual, API reference, governance guides, and
 - [🧱 Guardrails & Prompt DLP](docs/governance-rbac/guardrails-dlp.md) *(v1.9.0+)*
 - [📜 3-Layer Policies & Service Accounts](docs/governance-rbac/policies-and-service-accounts.md) *(v1.16.0+)*
 - [🧩 Node Pools & VRAM Sizing](docs/infrastructure/node-pools-and-sizing.md) *(v1.16.0+)*
+- [🧪 AI Workloads & Workbench (Zero-K8s)](docs/infrastructure/workloads-workbench.md) *(v1.17.0+)*
 - [📣 Control Plane Ops, Alerts & Reports](docs/operations/control-plane-ops.md) *(v1.16.0+)*
 - [🔌 MCP Server & SRE Skills](docs/clients/mcp-server-and-skills.md) *(v1.16.0+)*
 - [📊 Langfuse Observability & Telemetry](docs/observability/langfuse.md)

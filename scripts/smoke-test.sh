@@ -52,6 +52,12 @@ echo -n "[3/4] Checking models registered in LiteLLM (/v1/models)... "
 MODELS_COUNT=$(curl -s -k "${LITELLM_URL}/v1/models" -H "Authorization: Bearer ${MASTER_KEY}" | (command -v jq >/dev/null && jq '.data | length' || grep -o '"id":' | wc -l))
 echo "OK (${MODELS_COUNT} models detected)"
 
+# 3b. Non-destructive Zero-K8s Workloads Control Plane health check
+WORKLOADS_URL="${WORKLOADS_URL:-http://127.0.0.1:8005}"
+echo -n "[3b/4] Checking Workloads Control Plane (${WORKLOADS_URL}/health)... "
+STATUS_WL=$(curl -s -k -o /dev/null -w "%{http_code}" "${WORKLOADS_URL}/health" || echo "SKIP")
+echo "HTTP ${STATUS_WL}"
+
 # 4. Test RBAC Tier Enforcement (Basic Key requesting Premium Model)
 echo "[4/4] Verifying RBAC governance and isolation..."
 TEST_KEY=$(curl -s -k -X POST "${LITELLM_URL}/key/generate" \

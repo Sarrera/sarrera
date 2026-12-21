@@ -25,7 +25,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-VERSION = "1.16.1"
+VERSION = "1.17.0"
 PROTOCOL_VERSION = "2024-11-05"
 
 logging.basicConfig(
@@ -52,6 +52,7 @@ class SarreraClient:
         discovery_url: str = "",
         auth_url: str = "",
         agents_url: str = "",
+        workloads_url: str = "",
         default_token: str = "",
         timeout: float = 8.0,
     ):
@@ -59,6 +60,7 @@ class SarreraClient:
         self.discovery_url = (discovery_url or "").rstrip("/")
         self.auth_url = (auth_url or "").rstrip("/")
         self.agents_url = (agents_url or "").rstrip("/")
+        self.workloads_url = (workloads_url or "").rstrip("/")
         self.default_token = (default_token or "").strip()
         self.timeout = timeout
 
@@ -75,6 +77,10 @@ class SarreraClient:
             if self.agents_url:
                 return f"{self.agents_url}{path}"
             return f"{self.base_url}/admin/agents{path}"
+        if service == "workloads":
+            if self.workloads_url:
+                return f"{self.workloads_url}{path}"
+            return f"{self.base_url}/admin/workloads{path}"
         return f"{self.base_url}{path}"
 
     def request(
@@ -301,6 +307,80 @@ def build_tool_registry(allow_write_tools: bool = False) -> Tuple[List[ToolDef],
             True,
             lambda c, a, t: c.request("POST", "discovery", "/qos/simulate", body=a, bearer_token=t),
         ),
+        # --- Zero-K8s Workloads Tools (v1.17.0) ---
+        (
+            {
+                "name": "list_workloads",
+                "description": "List Zero-K8s AI Workloads (workspaces, training jobs, inference endpoints) with GPU/VRAM allocation and status.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "type": {"type": "string", "enum": ["workspace", "training", "inference"]},
+                        "project_id": {"type": "string"},
+                        "status": {"type": "string"},
+                    },
+                },
+            },
+            False,
+            lambda c, a, t: c.request(
+                "GET",
+                "workloads",
+                "/workloads" + (f"?{urllib.parse.urlencode({k: v for k, v in a.items() if v})}" if a else ""),
+                bearer_token=t,
+            ),
+        ),
+        (
+            {
+                "name": "get_workload_logs",
+                "description": "Fetch recent container logs from a Sarrera Zero-K8s workload.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "workload_id": {"type": "string"},
+                        "tail": {"type": "integer", "default": 120},
+                    },
+                    "required": ["workload_id"],
+                },
+            },
+            False,
+            lambda c, a, t: c.request(
+                "GET",
+                "workloads",
+                f"/workloads/{urllib.parse.quote(str(a['workload_id']), safe='')}/logs?tail={int(a.get('tail') or 120)}",
+                bearer_token=t,
+            ),
+        ),
+        (
+            {
+                "name": "get_workloads_gpu_overview",
+                "description": "Get worker GPU/VRAM telemetry (real or emulated) and per-project Deserved/Limit/Allocated fairness summary.",
+                "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+            },
+            False,
+            lambda c, a, t: c.request("GET", "workloads", "/overview", bearer_token=t),
+        ),
+        (
+            {
+                "name": "control_workload",
+                "description": "[WRITE] Pause, resume, or stop a Sarrera Zero-K8s workload.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "workload_id": {"type": "string"},
+                        "action": {"type": "string", "enum": ["pause", "resume", "stop"]},
+                    },
+                    "required": ["workload_id", "action"],
+                },
+            },
+            True,
+            lambda c, a, t: c.request(
+                "POST",
+                "workloads",
+                f"/workloads/{urllib.parse.quote(str(a['workload_id']), safe='')}/{a['action']}",
+                body={},
+                bearer_token=t,
+            ),
+        ),
     ]
 
     schemas: List[ToolDef] = []
@@ -478,6 +558,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         discovery_url=os.environ.get("SARRERA_DISCOVERY_URL", ""),
         auth_url=os.environ.get("SARRERA_AUTH_URL", ""),
         agents_url=os.environ.get("SARRERA_AGENTS_URL", ""),
+        workloads_url=os.environ.get("SARRERA_WORKLOADS_URL", ""),
         default_token=os.environ.get("SARRERA_API_TOKEN", ""),
     )
     core = MCPServerCore(client, allow_write_tools=args.allow_write_tools)

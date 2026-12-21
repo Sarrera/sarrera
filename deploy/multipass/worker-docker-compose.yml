@@ -38,5 +38,25 @@ services:
     devices:
       - /dev/kmsg
 
+  worker-agent:
+    build:
+      context: ./worker-agent
+      dockerfile: Dockerfile
+    image: sarrera-worker-agent:1.17.0
+    container_name: sarrera-worker-agent
+    restart: unless-stopped
+    ports:
+      - "8006:8006"
+    environment:
+      - PORT=8006
+      - NODE_NAME=${NODE_NAME:-sarrera-worker}
+      - NODE_ROLE=${NODE_ROLE:-gpu-worker}
+      - NODE_POOL=${NODE_POOL:-pool-gpu-premium}
+      - WORKER_AGENT_TOKEN=${WORKER_AGENT_TOKEN:-sarrera-worker-token-change-me}
+      - EMULATED_GPUS=${EMULATED_GPUS:-2xRTX4090:24GB:mps}
+      - WORKLOAD_NETWORK=sarrera-user-workloads
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
 volumes:
   ollama_data:

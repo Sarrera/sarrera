@@ -238,6 +238,38 @@ class PoolsAnalyticsAndPolicyTests(unittest.TestCase):
         self.assertIn("No financial advice.", mutated["messages"][0]["content"])
         self.assertTrue(any("clamped_max_tokens=2048" in a for a in actions))
 
+    def test_workload_governance_policy_merge(self):
+        pe.upsert_policy(
+            {
+                "id": "p_wl_global",
+                "name": "Workload Global",
+                "scope": "global",
+                "rules": {"max_gpus_per_workload": 2.0, "max_vram_gb_per_workload": 48.0, "allowed_workload_images": ["python:", "quay.io/jupyter/"], "workspace_idle_timeout_min": 60},
+                "defaults": {"default_compute_profile": "comp-gpu-half", "default_project": "proj-ai-research"},
+                "imposed_assets": {"imposed_workload_env": {"SARRERA_POLICY_GLOBAL": "1"}},
+            },
+            config_path=self.policies_path,
+        )
+        pe.upsert_policy(
+            {
+                "id": "p_wl_grp",
+                "name": "Workload Team",
+                "scope": "group:research",
+                "rules": {"max_gpus_per_workload": 1.0, "allowed_workload_images": ["python:"], "workspace_idle_timeout_min": 30},
+                "defaults": {"default_compute_profile": "comp-gpu-quarter"},
+                "imposed_assets": {"imposed_workload_env": {"SARRERA_POLICY_TEAM": "research"}},
+            },
+            config_path=self.policies_path,
+        )
+        eff = pe.evaluate_effective_policy(user_id="bob", group_ids=["research"], config_path=self.policies_path)
+        self.assertEqual(eff["rules"]["max_gpus_per_workload"], 1.0)
+        self.assertEqual(eff["rules"]["max_vram_gb_per_workload"], 48.0)
+        self.assertEqual(eff["rules"]["allowed_workload_images"], ["python:"])
+        self.assertEqual(eff["rules"]["workspace_idle_timeout_min"], 30)
+        self.assertEqual(eff["defaults"]["default_compute_profile"], "comp-gpu-quarter")
+        self.assertEqual(eff["defaults"]["default_project"], "proj-ai-research")
+        self.assertEqual(eff["imposed_assets"]["imposed_workload_env"], {"SARRERA_POLICY_GLOBAL": "1", "SARRERA_POLICY_TEAM": "research"})
+
 
 if __name__ == "__main__":
     unittest.main()
